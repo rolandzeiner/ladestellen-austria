@@ -356,9 +356,10 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
   /* A sections cell with a set number of rows has a fixed height
      (ha-card.fixed-height, from _fixedHeight in the card). There the
      stations, or the lot, scroll inside .wrap while the footer stays put,
-     instead of being cut off at the bottom of the cell. Only there: a
-     scroll container clips focus rings at its edges, so .wrap stays a
-     plain block at natural height. */
+     instead of being cut off at the bottom of the cell; while the version
+     banner shows, the footer scrolls with them (the :has() rule below).
+     Only there: a scroll container clips focus rings at its edges, so
+     elsewhere .wrap is no scroller and keeps its natural height. */
   ha-card.fixed-height {
     display: flex;
     flex-direction: column;
@@ -380,12 +381,16 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
        ring of a control that lands flush with it. */
     scroll-padding-block: 6px;
   }
-  /* While the version banner shows above .card-content, the banner and the
-     footer together can be taller than a min_rows cell, and the footer
-     ended below it with nothing to scroll. Then the content and the footer
-     scroll as one in .card-content, and .wrap stops scrolling, so one
-     scroller never sits inside another. The banner sets [hidden] on itself
-     when it has nothing to say, which ends this. */
+  /* While the version banner shows above .card-content, banner and footer
+     together can be taller than a short cell, and a pinned footer would sit
+     below the cell's edge with nothing to scroll. In that state
+     .card-content scrolls the content and the footer as one, and .wrap
+     keeps its natural height (flex: none) and stops scrolling, so it pushes
+     the footer down instead of shrinking over it and no scroller sits
+     inside another. The selector means any visible child besides
+     .card-content, not the banner's tag, which changes with each banner
+     revision; the banner sets [hidden] on itself when it has nothing to
+     say. */
   ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
     overflow-y: auto;
     scroll-padding-block: 6px;
@@ -1665,9 +1670,10 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
   /* A sections cell with a set number of rows has a fixed height
      (ha-card.fixed-height, from _fixedHeight in the card). There the
      stations, or the lot, scroll inside .wrap while the footer stays put,
-     instead of being cut off at the bottom of the cell. Only there: a
-     scroll container clips focus rings at its edges, so .wrap stays a
-     plain block at natural height. */
+     instead of being cut off at the bottom of the cell; while the version
+     banner shows, the footer scrolls with them (the :has() rule below).
+     Only there: a scroll container clips focus rings at its edges, so
+     elsewhere .wrap is no scroller and keeps its natural height. */
   ha-card.fixed-height {
     display: flex;
     flex-direction: column;
@@ -1689,12 +1695,16 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
        ring of a control that lands flush with it. */
     scroll-padding-block: 6px;
   }
-  /* While the version banner shows above .card-content, the banner and the
-     footer together can be taller than a min_rows cell, and the footer
-     ended below it with nothing to scroll. Then the content and the footer
-     scroll as one in .card-content, and .wrap stops scrolling, so one
-     scroller never sits inside another. The banner sets [hidden] on itself
-     when it has nothing to say, which ends this. */
+  /* While the version banner shows above .card-content, banner and footer
+     together can be taller than a short cell, and a pinned footer would sit
+     below the cell's edge with nothing to scroll. In that state
+     .card-content scrolls the content and the footer as one, and .wrap
+     keeps its natural height (flex: none) and stops scrolling, so it pushes
+     the footer down instead of shrinking over it and no scroller sits
+     inside another. The selector means any visible child besides
+     .card-content, not the banner's tag, which changes with each banner
+     revision; the banner sets [hidden] on itself when it has nothing to
+     say. */
   ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
     overflow-y: auto;
     scroll-padding-block: 6px;

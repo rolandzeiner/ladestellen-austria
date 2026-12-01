@@ -198,8 +198,8 @@ export const CONNECTOR_FILTER_OPTIONS: string[] = [
 
 // Amenity filter options. `key` is stored in the config, `label_key`
 // resolves through the localize dictionary, `icon` renders the chip.
-// The same keys are used in _filterStations to index into Station
-// fields via the AMENITY_FLAG_GETTERS map.
+// stationHasAmenity() in station-logic.ts maps each key to its Station
+// field.
 interface AmenityFilterOption {
   key: string;
   icon: string;

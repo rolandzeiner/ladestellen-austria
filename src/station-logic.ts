@@ -52,7 +52,7 @@ function isWarnStatus(s: string): boolean {
 
 /**
  * Does `station` carry the amenity identified by `key`? Keys match the
- * AMENITIES table in types.ts, which is also what the editor's chip
+ * AMENITY_FILTER_OPTIONS in types.ts, which is also what the editor's chip
  * filter emits. Unknown keys are false rather than throwing — a stale
  * config from an older card version must not break the filter.
  */
