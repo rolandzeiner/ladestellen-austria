@@ -52,7 +52,7 @@ function isWarnStatus(s: string): boolean {
 
 /**
  * Does `station` carry the amenity identified by `key`? Keys match the
- * AMENITIES table in types.ts, which is also what the editor's chip
+ * AMENITY_FILTER_OPTIONS in types.ts, which is also what the editor's chip
  * filter emits. Unknown keys are false rather than throwing — a stale
  * config from an older card version must not break the filter.
  */
@@ -195,7 +195,7 @@ export function statusLevel(
 }
 
 /** The filter-relevant slice of the card config. */
-export type StationFilters = Pick<
+type StationFilters = Pick<
   LadestellenAustriaCardConfig,
   "only_available" | "only_free" | "only_open" | "connector_types" | "amenities" | "payment_methods"
 >;
@@ -337,7 +337,7 @@ export function hasUsableSpot(
 }
 
 /** What the parking card shows when no station qualifies. */
-export type ParkingEmptyKey =
+type ParkingEmptyKey =
   | "parking.no_station_selected"
   | "parking.station_not_found"
   | "parking.no_stations"

@@ -23,7 +23,7 @@ import { editorStyles } from "./styles";
 export type HaFormSchema = ReadonlyArray<Record<string, unknown>>;
 
 /** One collapsible group of the editor. */
-export interface EditorPanel {
+interface EditorPanel {
   id: string;
   icon: string;
   header: string;

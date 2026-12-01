@@ -14,6 +14,10 @@
  * ungated 100% stretches the preview down to it. The selectors only match if
  * the card reflects its `layout` property; card-smoke.test.ts checks that.
  *
+ * In a fixed-height cell the footer must stay reachable too: while the
+ * version banner shows, .card-content (not .wrap) is the one scroller, so
+ * the footer scrolls into view with the content.
+ *
  * happy-dom does no layout, so the guard is on the CSS text.
  */
 import { describe, expect, it } from "vite-plus/test";
@@ -56,5 +60,16 @@ describe.each([
   it("never fills ungated, so the picker preview keeps its own height", () => {
     expect(rule(css, ":host")).not.toMatch(/block-size|height:\s*100%/);
     expect(rule(css, "ha-card")).not.toMatch(/block-size|height:\s*100%/);
+  });
+
+  // The version banner is the only child of ha-card besides .card-content.
+  // In a fixed-height cell it and the footer can be taller than the cell, so
+  // while it shows, .card-content scrolls content and footer together and
+  // .wrap does not scroll.
+  it("scrolls the footer with the content while the version banner shows", () => {
+    const shown = "ha-card.fixed-height:has(> :not(.card-content, [hidden]))";
+    expect(rule(css, `${shown} .card-content`)).toMatch(/overflow-y:\s*auto/);
+    expect(rule(css, `${shown} .wrap`)).toMatch(/overflow-y:\s*visible/);
+    expect(rule(css, `${shown} .wrap`)).toMatch(/flex:\s*none/);
   });
 });

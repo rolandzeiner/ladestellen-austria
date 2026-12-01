@@ -20,6 +20,7 @@ from custom_components.ladestellen_austria.const import (
     DOMAIN,
     DOMAIN_LAST_API_CALL_KEY,
     EVENT_SLOT_STATUS_CHANGED,
+    MAX_POLL_MINUTES,
 )
 from custom_components.ladestellen_austria.coordinator import (
     LadestellenAustriaCoordinator,
@@ -255,6 +256,34 @@ async def test_backoff_holds_the_cap_through_a_very_long_outage(
     for _ in range(3000):
         coordinator._note_failure()
     assert coordinator.update_interval == timedelta(seconds=BACKOFF_CAP_SECONDS)
+
+
+async def test_backoff_cap_is_one_hour(hass: HomeAssistant) -> None:
+    """At most an hour between tries, so stations return within an hour of E-Control.
+
+    The cap used to be 12 h, which kept the sensors unavailable for about as
+    long after E-Control recovered as the outage itself had lasted.
+    """
+    entry = _make_entry({CONF_SCAN_INTERVAL: 10})
+    entry.add_to_hass(hass)
+    coordinator = LadestellenAustriaCoordinator(hass, entry)
+
+    for _ in range(10):
+        coordinator._note_failure()
+    assert coordinator.update_interval == timedelta(hours=1)
+
+
+async def test_backoff_never_shortens_a_longer_configured_interval(
+    hass: HomeAssistant,
+) -> None:
+    """An interval above the cap stays as it is through an outage."""
+    entry = _make_entry({CONF_SCAN_INTERVAL: MAX_POLL_MINUTES})
+    entry.add_to_hass(hass)
+    coordinator = LadestellenAustriaCoordinator(hass, entry)
+
+    for _ in range(10):
+        coordinator._note_failure()
+    assert coordinator.update_interval == timedelta(minutes=MAX_POLL_MINUTES)
 
 
 async def test_fetch_filters_non_dict_entries(hass: HomeAssistant) -> None:
@@ -917,15 +946,61 @@ async def test_failure_log_carries_http_status(
 async def test_failure_log_not_repeated_during_sustained_outage(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Only the available -> unavailable transition is logged."""
+    """One warning per outage, however many polls it lasts."""
     entry = _make_entry()
     entry.add_to_hass(hass)
     coordinator = LadestellenAustriaCoordinator(hass, entry)
 
     with patch.object(coordinator, "_fetch_search", side_effect=_http_error()):
         for _ in range(3):
-            coordinator.last_update_success = False
             with pytest.raises(UpdateFailed):
                 await coordinator._async_update_data()
 
-    assert "Ladestellen Austria API unavailable" not in caplog.text
+    assert caplog.text.count("Ladestellen Austria API unavailable") == 1
+
+
+async def test_failure_log_not_repeated_by_setup_retries(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A setup retry's fresh coordinator doesn't warn again for the same outage.
+
+    HA builds a new coordinator on every retry, and its `last_update_success`
+    starts out True, so during the 2026-11-11 outage every retry warned again.
+    """
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+
+    with patch.object(
+        LadestellenAustriaCoordinator, "_fetch_search", side_effect=_http_error()
+    ):
+        for _ in range(3):
+            with pytest.raises(UpdateFailed):
+                await LadestellenAustriaCoordinator(hass, entry)._async_update_data()
+
+    assert caplog.text.count("Ladestellen Austria API unavailable") == 1
+
+
+async def test_recovery_logged_once_and_next_outage_warns(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The first answer after an outage says so once; a later outage warns anew."""
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coordinator = LadestellenAustriaCoordinator(hass, entry)
+
+    with (
+        patch.object(coordinator, "_fetch_search", side_effect=_http_error()),
+        pytest.raises(UpdateFailed),
+    ):
+        await coordinator._async_update_data()
+    with patch.object(coordinator, "_fetch_search", return_value=[]):
+        await coordinator._async_update_data()
+        await coordinator._async_update_data()
+    with (
+        patch.object(coordinator, "_fetch_search", side_effect=_http_error()),
+        pytest.raises(UpdateFailed),
+    ):
+        await coordinator._async_update_data()
+
+    assert caplog.text.count("Ladestellen Austria API available again") == 1
+    assert caplog.text.count("Ladestellen Austria API unavailable") == 2

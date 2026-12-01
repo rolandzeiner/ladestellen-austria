@@ -15,7 +15,7 @@
 import type { Point } from "./types";
 import { localize } from "./localize/localize";
 
-export type RackStatus = "ok" | "busy" | "warn" | "unknown" | "empty";
+type RackStatus = "ok" | "busy" | "warn" | "unknown" | "empty";
 
 /**
  * Resolve a point's AC/DC label from point.electricityType. Collapses
@@ -122,21 +122,10 @@ export function slotStatusShortKey(status: string): string {
   return map[normStatus(status)] ?? "unknown";
 }
 
-/**
- * Per-status MDI icon overlay for the parking card. States that aren't
- * "free" (blank slot) or "in use by a car" (SVG car overlay) get a
- * dedicated icon so the slot reads at a glance, with the same fade-on-
- * hover/focus reveal of the spec underneath.
- *
- * Returns null for AVAILABLE / CHARGING / OCCUPIED — those are handled
- * by leaving the slot blank or by the SVG car overlay rendered
- * separately.
- *
- * Tone keys map to CSS classes (.tone-warning / .tone-error / .tone-info
- * / .tone-muted) on the overlay span — see parkingLotStyles.
- */
-export type SlotOverlayTone = "warning" | "error" | "info" | "muted";
-export type SlotBgTint = "warning" | "info" | "error";
+/** Tone keys map to CSS classes (.tone-warning / .tone-error / .tone-info
+ *  / .tone-muted) on the overlay span — see parkingLotStyles. */
+type SlotOverlayTone = "warning" | "error" | "info" | "muted";
+type SlotBgTint = "warning" | "info" | "error";
 export interface SlotOverlay {
   icon: string;
   tone: SlotOverlayTone;
@@ -146,6 +135,18 @@ export interface SlotOverlay {
   // here — they fall through to the SVG car overlay (busy bucket).
   bgTint?: SlotBgTint;
 }
+
+/**
+ * Per-status MDI icon overlay for the parking card. States that aren't
+ * "free" (blank slot) or "in use by a car" (SVG car overlay) get a
+ * dedicated icon so the slot reads at a glance, with the same fade-on-
+ * hover/focus reveal of the spec underneath.
+ *
+ * Returns null for AVAILABLE, for every busy status (CHARGING / OCCUPIED
+ * / RESERVED / BLOCKED) and for anything unrecognised — those are handled
+ * by leaving the slot blank or by the SVG car overlay rendered
+ * separately.
+ */
 function slotOverlayIcon(status: string): SlotOverlay | null {
   switch (normStatus(status)) {
     case "OUTOFORDER":
@@ -178,15 +179,8 @@ function slotOverlayIcon(status: string): SlotOverlay | null {
   }
 }
 
-/**
- * One per-point variant resolver, called from both card renderers so the
- * status-→ visuals decision tree lives in one place. Both cards consult
- * `bucket` for colour, `overlay` for an MDI overlay icon, `bgTint` for
- * a background-tint class, and `showCar` (parking-card only) for the
- * SVG-car overlay choice. Booleans `isAvailable` / `isBusy` / `isWarn`
- * mirror the bucket so call sites stay readable.
- */
-export interface SlotVariant {
+/** How one point's slot is drawn; see slotVariant(). */
+interface SlotVariant {
   bucket: RackStatus;
   isAvailable: boolean;
   isBusy: boolean;
@@ -195,6 +189,15 @@ export interface SlotVariant {
   showCar: boolean;
   showOverlayIcon: boolean;
 }
+
+/**
+ * One per-point variant resolver, called from both card renderers so the
+ * status-→ visuals decision tree lives in one place. Both cards consult
+ * `bucket` for colour, `overlay` for an MDI overlay icon, `overlay.bgTint`
+ * for a background-tint class, and `showCar` (parking-card only) for the
+ * SVG-car overlay choice. Booleans `isAvailable` / `isBusy` / `isWarn`
+ * mirror the bucket so call sites stay readable.
+ */
 export function slotVariant(point: Point): SlotVariant {
   const bucket = rackSlotStatus(point.status);
   const overlay = slotOverlayIcon(point.status);
@@ -204,9 +207,9 @@ export function slotVariant(point: Point): SlotVariant {
     isBusy: bucket === "busy",
     isWarn: bucket === "warn",
     overlay,
-    // The SVG car only shows when the slot is busy AND no MDI overlay
-    // claimed the cell — RESERVED + BLOCKED tint as busy but render the
-    // mdi:bookmark / mdi:cancel icon instead of the car.
+    // The SVG car shows when the slot is busy and no MDI overlay claimed
+    // the cell. No busy status has an overlay today (RESERVED and BLOCKED
+    // show the car too), so the check only guards a future one.
     showCar: bucket === "busy" && overlay === null,
     showOverlayIcon: overlay !== null,
   };

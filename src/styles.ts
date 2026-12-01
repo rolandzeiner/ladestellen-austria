@@ -10,40 +10,6 @@ import { css } from "lit";
 // ---------------------------------------------------------------------------
 
 /**
- * Version-mismatch banner. Surfaced when the WS probe reports a different
- * CARD_VERSION than the bundle running in the user's tab. Negative margins
- * span the full card width regardless of .wrap padding.
- */
-const sharedVersionBanner = css`
-  .version-notice {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    background: var(--lade-warning, #f59e0b);
-    color: #fff;
-    padding: 10px 14px;
-    margin: calc(var(--lade-pad-y) * -1) calc(var(--lade-pad-x) * -1) 0;
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-  .version-reload-btn {
-    flex-shrink: 0;
-    background: #fff;
-    color: var(--lade-warning, #f59e0b);
-    border: none;
-    border-radius: 999px;
-    padding: 6px 14px;
-    font-weight: 600;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .version-reload-btn:hover {
-    background: rgba(255, 255, 255, 0.92);
-  }
-`;
-
-/**
  * Brand-attribution footer (E-Control logo link + "Datenquelle:
  * E-Control" text). Renders identically in both cards. Adaptive logo
  * filter follows hass.themes.darkMode when logo_adapt_to_theme is on.
@@ -51,9 +17,11 @@ const sharedVersionBanner = css`
 const sharedFooter = css`
   .footer {
     display: flex;
+    /* Below about 150 px the logo and the attribution don't fit one row. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     padding: 10px var(--lade-pad-x);
     border-top: 1px solid var(--divider-color);
   }
@@ -84,7 +52,6 @@ const sharedFooter = css`
     font-size: 0.75rem;
     color: var(--secondary-text-color);
     letter-spacing: 0.03em;
-    opacity: 0.85;
   }
 `;
 
@@ -129,9 +96,6 @@ const sharedReducedMotion = css`
 
 const cardOwnStyles = css`
   :host {
-    /* color-scheme enables light-dark() and steers forced-colors palette
-       selection (WCAG 1.4.11). HA's active theme drives the resolution. */
-    color-scheme: light dark;
     display: block;
     container-type: inline-size;
     container-name: lscard;
@@ -146,6 +110,26 @@ const cardOwnStyles = css`
     --lade-warning: var(--warning-color, #f57c00);
     --lade-error:   var(--error-color,   #ef4444);
     --lade-info:    var(--info-color,    #1565c0);
+
+    /* The same colours as words and as small marks. HA's own values are
+       made for fills: as text on a stock light card the warning amber
+       measures 2.0:1, the success green 3.3:1, the info blue 3.1:1, the
+       error red 4.3:1 and the primary blue 2.6:1, all short of the 4.5:1
+       text needs. Mixed with the body text colour they keep their hue,
+       darken on a light theme and lighten on a dark one. --lade-muted-text
+       is the quiet grey for a tinted surface (a chip, a slot, a pinned
+       row), where the theme's secondary colour drops below 4.5:1. Fills
+       and tints keep the plain tokens. Measured in both stock themes with
+       the card mounted; the lowest is 4.6:1. */
+    --lade-rt-text:      color-mix(in srgb, var(--lade-rt) 60%, var(--primary-text-color));
+    --lade-warning-text: color-mix(in srgb, var(--lade-warning) 40%, var(--primary-text-color));
+    --lade-error-text:   color-mix(in srgb, var(--lade-error) 70%, var(--primary-text-color));
+    --lade-info-text:    color-mix(in srgb, var(--lade-info) 60%, var(--primary-text-color));
+    --lade-accent-text:  color-mix(in srgb, var(--primary-color) 50%, var(--primary-text-color));
+    --lade-muted-text:   color-mix(in srgb, var(--secondary-text-color) 70%, var(--primary-text-color));
+    /* Amber for what needs 3:1, not 4.5:1: the big kW figure and the
+       status dots. 3.5:1 on a light card, and still plainly amber. */
+    --lade-warning-mark: color-mix(in srgb, var(--lade-warning) 70%, var(--primary-text-color));
 
     /* Spacing / radius / sizing — layered over the HA Design System
        so the card moves with HA when tokens evolve. Hard-coded values
@@ -213,9 +197,10 @@ const cardOwnStyles = css`
   /* A sections cell with a set number of rows has a fixed height
      (ha-card.fixed-height, from _fixedHeight in the card). There the
      stations, or the lot, scroll inside .wrap while the footer stays put,
-     instead of being cut off at the bottom of the cell. Only there: a
-     scroll container clips focus rings at its edges, so .wrap stays a
-     plain block at natural height. */
+     instead of being cut off at the bottom of the cell; while the version
+     banner shows, the footer scrolls with them (the :has() rule below).
+     Only there: a scroll container clips focus rings at its edges, so
+     elsewhere .wrap is no scroller and keeps its natural height. */
   ha-card.fixed-height {
     display: flex;
     flex-direction: column;
@@ -232,6 +217,28 @@ const cardOwnStyles = css`
        content; without it overflow-y never engages. */
     min-block-size: 0;
     overflow-y: auto;
+    /* Room for the focus ring of whatever Tab scrolls into view (2 px at
+       an offset of up to 3 px); without it the scroller's edge cuts the
+       ring of a control that lands flush with it. */
+    scroll-padding-block: 6px;
+  }
+  /* While the version banner shows above .card-content, banner and footer
+     together can be taller than a short cell, and a pinned footer would sit
+     below the cell's edge with nothing to scroll. In that state
+     .card-content scrolls the content and the footer as one, and .wrap
+     keeps its natural height (flex: none) and stops scrolling, so it pushes
+     the footer down instead of shrinking over it and no scroller sits
+     inside another. The selector means any visible child besides
+     .card-content, not the banner's tag, which changes with each banner
+     revision; the banner sets [hidden] on itself when it has nothing to
+     say. */
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
+    overflow-y: auto;
+    scroll-padding-block: 6px;
+  }
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .wrap {
+    flex: none;
+    overflow-y: visible;
   }
   /* Slotted child of <ha-card>. Reset HA's default 16px padding — every
      region inside .wrap supplies its own spacing tuned to the new tile
@@ -246,7 +253,6 @@ const cardOwnStyles = css`
     gap: var(--lade-row-gap);
   }
 
-  /* Version-mismatch banner CSS lives in sharedVersionBanner. */
 
   /* ── Card header ─────────────────────────────────────────────────── */
   .header {
@@ -268,14 +274,6 @@ const cardOwnStyles = css`
     background: color-mix(in srgb, var(--lade-accent) 18%, transparent);
     color: var(--lade-accent);
     --mdc-icon-size: 22px;
-  }
-  /* "Inactive" / "unknown" tile variants — hollow ring (no fill) so the
-     state reads at any zoom, in grayscale, in forced-colors mode. */
-  .icon-tile.is-hollow {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px
-      color-mix(in srgb, var(--lade-accent) 55%, transparent);
-    color: var(--lade-accent);
   }
   .header-text {
     min-width: 0;
@@ -400,7 +398,7 @@ const cardOwnStyles = css`
     font-weight: 600;
     line-height: 1;
     background: color-mix(in srgb, var(--primary-color) 14%, transparent);
-    color: var(--primary-color);
+    color: var(--lade-accent-text);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -409,24 +407,11 @@ const cardOwnStyles = css`
   }
   .chip.muted {
     background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
-    color: var(--secondary-text-color);
-  }
-  /* Free-of-charge price chip — green domain accent. */
-  .chip.free {
-    background: color-mix(in srgb, var(--lade-rt) 16%, transparent);
-    color: var(--lade-rt);
-  }
-  /* DC fast-charge chip — amber/warning accent at 28% mix. */
-  .chip.dc {
-    background: color-mix(in srgb, var(--lade-warning) 28%, transparent);
-    color: var(--primary-text-color);
-  }
-  .chip.dc ha-icon {
-    color: var(--lade-warning);
+    color: var(--lade-muted-text);
   }
   .chip.pin {
     background: color-mix(in srgb, var(--primary-color) 18%, transparent);
-    color: var(--primary-color);
+    color: var(--lade-accent-text);
   }
 
   /* ── Status flags (pill badges, NOT inline text) ──────────────────── */
@@ -443,10 +428,18 @@ const cardOwnStyles = css`
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 500;
-    line-height: 1;
+    line-height: 1.2;
     background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
-    color: var(--secondary-text-color);
+    color: var(--lade-muted-text);
     font-variant-numeric: tabular-nums;
+    /* The tracker flag carries an entity id, which has no space to wrap
+       at and is often wider than a six-column cell. */
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .flag span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .flag ha-icon {
     --mdc-icon-size: 14px;
@@ -454,15 +447,11 @@ const cardOwnStyles = css`
   }
   .flag.ok {
     background: color-mix(in srgb, var(--lade-rt) 16%, transparent);
-    color: var(--lade-rt);
+    color: var(--lade-rt-text);
   }
   .flag.warn {
     background: color-mix(in srgb, var(--lade-warning) 16%, transparent);
-    color: var(--lade-warning);
-  }
-  .flag.err {
-    background: color-mix(in srgb, var(--lade-error) 16%, transparent);
-    color: var(--lade-error);
+    color: var(--lade-warning-text);
   }
 
   /* ── Station list ────────────────────────────────────────────────── */
@@ -495,8 +484,14 @@ const cardOwnStyles = css`
   .station.is-pinned:focus-within {
     background: color-mix(in srgb, var(--primary-color) 8%, transparent);
   }
-  .station.is-inactive .station-body {
-    opacity: 0.65;
+  /* An inactive or closed station is greyed through its text colours,
+     not by fading the row: at 65 % opacity nothing in it reaches 4.5:1. */
+  .station.is-inactive .metric-kw,
+  .station.is-inactive .metric-kw.dc,
+  .station.is-inactive .metric-kw.dc .kw-unit,
+  .station.is-inactive .metric-price,
+  .station.is-inactive .metric-price.free {
+    color: var(--lade-muted-text);
   }
 
   .station-body {
@@ -587,7 +582,7 @@ const cardOwnStyles = css`
   }
 
   /* Big kW — primary-text bold number, muted unit. DC swaps both to
-     warning amber (still high-contrast against the card surface). */
+     amber: the figure is large text, the unit is not. */
   .metric-kw {
     display: inline-flex;
     align-items: baseline;
@@ -607,10 +602,10 @@ const cardOwnStyles = css`
     color: var(--secondary-text-color);
   }
   .metric-kw.dc {
-    color: var(--lade-warning);
+    color: var(--lade-warning-mark);
   }
   .metric-kw.dc .kw-unit {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
 
   /* Price — bold companion to kW. Free renders in success green. */
@@ -622,7 +617,7 @@ const cardOwnStyles = css`
     white-space: nowrap;
   }
   .metric-price.free {
-    color: var(--lade-rt);
+    color: var(--lade-rt-text);
     font-weight: var(--ha-font-weight-bold, 700);
   }
 
@@ -644,7 +639,8 @@ const cardOwnStyles = css`
       color-mix(in srgb, var(--lade-rt) 18%, transparent);
   }
   .status-dot.status-partial {
-    color: var(--lade-warning);
+    /* Plain amber is 2.0:1 on a light card, and a mark needs 3:1. */
+    color: var(--lade-warning-mark);
     box-shadow:
       0 0 0 2px
         color-mix(in srgb, var(--lade-warning) 45%, transparent),
@@ -661,20 +657,17 @@ const cardOwnStyles = css`
   .status-dot.status-inactive {
     color: transparent;
     background: transparent;
-    border: 1.5px solid var(--state-unavailable-color, #9ca3af);
-    opacity: 0.7;
+    border: 1.5px solid var(--secondary-text-color);
   }
   .status-dot.status-unknown {
     color: transparent;
     background: transparent;
     border: 1.5px dashed var(--secondary-text-color);
-    opacity: 0.6;
   }
 
   /* ── Orphan-pin row ──────────────────────────────────────────────── */
   .station.is-orphan {
     cursor: default;
-    opacity: 0.85;
   }
   .station.is-orphan:hover {
     background: transparent;
@@ -729,8 +722,7 @@ const cardOwnStyles = css`
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--secondary-text-color);
-    opacity: 0.85;
+    color: var(--lade-muted-text);
   }
   .detail-text {
     font-size: 0.8125rem;
@@ -858,7 +850,7 @@ const cardOwnStyles = css`
   .rack-connector {
     max-width: 100%;
     font-size: 0.7rem;
-    color: var(--secondary-text-color);
+    color: var(--lade-muted-text);
     text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -867,14 +859,16 @@ const cardOwnStyles = css`
   .rack-overlay-icon {
     --mdc-icon-size: 28px;
   }
+  /* The icon is all a special-state slot shows, so it takes the text
+     tones: on its own tint the plain colour is under 3:1. */
   .rack-overlay-icon.tone-warning {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
   .rack-overlay-icon.tone-error {
-    color: var(--lade-error);
+    color: var(--lade-error-text);
   }
   .rack-overlay-icon.tone-info {
-    color: var(--info-color, #039be5);
+    color: var(--lade-info-text);
   }
   .rack-overlay-icon.tone-muted {
     color: var(--secondary-text-color);
@@ -882,9 +876,9 @@ const cardOwnStyles = css`
   /* bgTint overrides: PLANNED reads as future-info, REMOVED as error.
      OUT_OF_STOCK reuses the existing warn tint (no override needed). */
   .rack-slot.slot-tint-info {
-    background: color-mix(in srgb, var(--info-color, #039be5) 14%, transparent);
+    background: color-mix(in srgb, var(--lade-info) 14%, transparent);
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--info-color, #039be5) 30%, transparent),
+      inset 0 0 0 1px color-mix(in srgb, var(--lade-info) 30%, transparent),
       inset 0 -2px 0 color-mix(in srgb, #000 14%, transparent);
   }
   .rack-slot.slot-tint-error {
@@ -908,7 +902,7 @@ const cardOwnStyles = css`
     background: var(--lade-error);
   }
   .rack-dot[data-status="warn"] {
-    background: var(--lade-warning);
+    background: var(--lade-warning-mark);
   }
   .rack-dot[data-status="unknown"] {
     background: transparent;
@@ -923,11 +917,10 @@ const cardOwnStyles = css`
     text-transform: uppercase;
   }
   .power-badge[data-type="dc"] {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
   .power-badge[data-type="ac"] {
-    color: var(--secondary-text-color);
-    opacity: 0.75;
+    color: var(--lade-muted-text);
   }
   .fees-line {
     font-size: 0.75rem;
@@ -1026,11 +1019,6 @@ const cardOwnStyles = css`
     --mdc-icon-size: 16px;
     color: var(--secondary-text-color);
   }
-  .timestamp {
-    font-size: 0.7rem;
-    color: var(--secondary-text-color);
-    margin-left: auto;
-  }
 
   /* ── Brand footer (§3c logo-link + §3d attribution) ───────────────── */
   /* Footer + brand-logo + attribution-text CSS lives in sharedFooter. */
@@ -1047,20 +1035,17 @@ const cardOwnStyles = css`
   @container lscard (inline-size < 360px) {
     /* .station-loc never shrinks, so beside it the name is squeezed to a
        character per line. Give the name the full row and put the
-       location under it. */
+       location under it, where it may wrap: "9220 Velden am Wörther See
+       · 1,84 km" is wider than a six-column cell. */
     .row-secondary {
       flex-wrap: wrap;
     }
     .station-name {
       flex-basis: 100%;
     }
-    :host {
-      --lade-pad-x: 14px;
-      --lade-pad-y: 12px;
-      --lade-tile-size: 36px;
-      --lade-slot-size: 60px;
-      --lade-slot-height: 52px;
-      --lade-slot-gap: 6px;
+    .station-loc {
+      flex-shrink: 1;
+      min-width: 0;
     }
     .metric-num {
       font-size: 2rem;
@@ -1099,15 +1084,28 @@ const cardOwnStyles = css`
       height: 18px;
     }
   }
-  @container lscard (inline-size > 480px) {
-    :host {
-      --lade-pad-x: 20px;
-      --lade-pad-y: 16px;
-      --lade-tile-size: 44px;
-      --lade-slot-size: 92px;
-      --lade-slot-height: 72px;
-      --lade-slot-gap: 10px;
+  /* Half a section on a phone is about 175 px. The row can't hold the
+     map pin there (the open row has "In Karte öffnen"), and a chip
+     longer than the card has to wrap its text. */
+  @container lscard (inline-size < 240px) {
+    .station-actions .icon-action {
+      display: none;
     }
+    .chip-row {
+      max-width: 100%;
+    }
+    .chip {
+      min-width: 0;
+      white-space: normal;
+      line-height: 1.2;
+    }
+    .title,
+    .subtitle {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  @container lscard (inline-size > 480px) {
     .metric-num {
       font-size: 2.5rem;
     }
@@ -1255,19 +1253,6 @@ const editorOwnStyles = css`
     border-color: var(--primary-color);
     font-weight: 600;
   }
-  .filter-chip.icon-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-  }
-  .filter-chip.icon-chip ha-icon {
-    --mdc-icon-size: 15px;
-    color: var(--secondary-text-color);
-  }
-  .filter-chip.icon-chip.active ha-icon {
-    color: var(--text-primary-color, #fff);
-  }
 
   .pin-list {
     display: flex;
@@ -1323,8 +1308,10 @@ const editorOwnStyles = css`
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
   }
+  /* The "nothing to pick yet" hints. In italics, not faded: at 70 %
+     opacity the secondary grey falls to about 3:1. */
   .editor-hint--muted {
-    opacity: 0.7;
+    font-style: italic;
   }
   /* Same treatment as the card's orphan ids. Declared again here because
      cardOwnStyles is a separate shadow scope the editors never load. */
@@ -1451,9 +1438,6 @@ export const editorStyles = [sharedReducedMotion, editorOwnStyles];
 
 const parkingOwnStyles = css`
   :host {
-    /* color-scheme enables light-dark() and steers forced-colors palette
-       selection (WCAG 1.4.11). HA's active theme drives the resolution. */
-    color-scheme: light dark;
     display: block;
     container-type: inline-size;
     container-name: plcard;
@@ -1473,6 +1457,18 @@ const parkingOwnStyles = css`
     --lade-warning: var(--warning-color, #f57c00);
     --lade-error:   var(--error-color,   #ef4444);
     --lade-info:    var(--info-color,    #1565c0);
+
+    /* The same colours as words, mixed with the body text colour so they
+       reach 4.5:1 (see the note in the main cardStyles :host block). The
+       shares are lower than the list card's because the slots' tints are
+       stronger (22 %). The textured asphalt declares them again for its
+       own light text. */
+    --lade-rt-text:      color-mix(in srgb, var(--lade-rt) 50%, var(--primary-text-color));
+    --lade-warning-text: color-mix(in srgb, var(--lade-warning) 40%, var(--primary-text-color));
+    --lade-error-text:   color-mix(in srgb, var(--lade-error) 50%, var(--primary-text-color));
+    --lade-info-text:    color-mix(in srgb, var(--lade-info) 50%, var(--primary-text-color));
+    --lade-accent-text:  color-mix(in srgb, var(--primary-color) 50%, var(--primary-text-color));
+    --lade-muted-text:   color-mix(in srgb, var(--secondary-text-color) 50%, var(--primary-text-color));
 
     /* Spacing / radius / sizing — layered over the HA Design System.
        Token names verified against core.globals.ts; see the note in the
@@ -1536,9 +1532,10 @@ const parkingOwnStyles = css`
   /* A sections cell with a set number of rows has a fixed height
      (ha-card.fixed-height, from _fixedHeight in the card). There the
      stations, or the lot, scroll inside .wrap while the footer stays put,
-     instead of being cut off at the bottom of the cell. Only there: a
-     scroll container clips focus rings at its edges, so .wrap stays a
-     plain block at natural height. */
+     instead of being cut off at the bottom of the cell; while the version
+     banner shows, the footer scrolls with them (the :has() rule below).
+     Only there: a scroll container clips focus rings at its edges, so
+     elsewhere .wrap is no scroller and keeps its natural height. */
   ha-card.fixed-height {
     display: flex;
     flex-direction: column;
@@ -1555,6 +1552,28 @@ const parkingOwnStyles = css`
        content; without it overflow-y never engages. */
     min-block-size: 0;
     overflow-y: auto;
+    /* Room for the focus ring of whatever Tab scrolls into view (2 px at
+       an offset of up to 3 px); without it the scroller's edge cuts the
+       ring of a control that lands flush with it. */
+    scroll-padding-block: 6px;
+  }
+  /* While the version banner shows above .card-content, banner and footer
+     together can be taller than a short cell, and a pinned footer would sit
+     below the cell's edge with nothing to scroll. In that state
+     .card-content scrolls the content and the footer as one, and .wrap
+     keeps its natural height (flex: none) and stops scrolling, so it pushes
+     the footer down instead of shrinking over it and no scroller sits
+     inside another. The selector means any visible child besides
+     .card-content, not the banner's tag, which changes with each banner
+     revision; the banner sets [hidden] on itself when it has nothing to
+     say. */
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
+    overflow-y: auto;
+    scroll-padding-block: 6px;
+  }
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .wrap {
+    flex: none;
+    overflow-y: visible;
   }
   .card-content {
     padding: 0;
@@ -1566,13 +1585,16 @@ const parkingOwnStyles = css`
     gap: var(--lade-row-gap);
   }
 
-  /* Version-mismatch banner CSS lives in sharedVersionBanner. */
 
   /* ── Card header (icon-tile + title group) ────────────────────────── */
+  /* The header wraps: beside a long station name a six-column cell has
+     no room for the counter and the map pin, so they move to a second
+     row and the name keeps the first. */
   .header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 4px 12px;
   }
   .icon-tile {
     width: var(--lade-tile-size);
@@ -1588,7 +1610,8 @@ const parkingOwnStyles = css`
   }
   .header-text {
     min-width: 0;
-    flex: 1;
+    /* The basis is the room a name needs before the row is worth sharing. */
+    flex: 1 1 140px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1599,9 +1622,13 @@ const parkingOwnStyles = css`
     font-weight: 600;
     line-height: 1.25;
     color: var(--primary-text-color);
+    /* Up to two lines: the station name is what the card is about. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .subtitle {
     margin: 0;
@@ -1652,6 +1679,7 @@ const parkingOwnStyles = css`
      turns success-green when at least one slot is free so the
      glance-read is instant. */
   .header-count {
+    position: relative;
     margin-left: auto;
     flex-shrink: 0;
     display: flex;
@@ -1659,6 +1687,19 @@ const parkingOwnStyles = css`
     align-items: flex-end;
     gap: 2px;
     font-variant-numeric: tabular-nums;
+  }
+  /* The counter's sentence for a screen reader; the figures beside it are
+     aria-hidden. */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
   .header-count-value {
     display: inline-flex;
@@ -1734,8 +1775,9 @@ const parkingOwnStyles = css`
   /* ── Slot ────────────────────────────────────────────────────────── */
   /* Each slot is a real parking-spot rectangle: sharp corners, solid
      white painted lane-lines on the long sides, asphalt-tinted body
-     between them. Buttons are reset to look like plain divs but stay
-     focusable + clickable for the car-toggle interaction. */
+     between them. A slot with a car or an icon over its spec is a
+     button (pressing it shows the spec), reset to look like the plain
+     div the other slots are. */
   .parking-slot {
     position: relative;
     min-height: var(--lade-slot-height);
@@ -1787,11 +1829,10 @@ const parkingOwnStyles = css`
     text-transform: uppercase;
   }
   .slot-power-badge[data-type="dc"] {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
   .slot-power-badge[data-type="ac"] {
-    color: var(--secondary-text-color);
-    opacity: 0.75;
+    color: var(--lade-muted-text);
   }
   .slot-kw {
     display: inline-flex;
@@ -1813,7 +1854,7 @@ const parkingOwnStyles = css`
   }
   .slot-connector {
     font-size: 0.7rem;
-    color: var(--secondary-text-color);
+    color: var(--lade-muted-text);
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1829,16 +1870,16 @@ const parkingOwnStyles = css`
     text-align: center;
   }
   .slot-status-free {
-    color: var(--lade-rt);
+    color: var(--lade-rt-text);
   }
   .slot-status-busy {
-    color: var(--lade-error);
+    color: var(--lade-error-text);
   }
   .slot-status-warn {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
   .slot-status-unknown {
-    color: var(--secondary-text-color);
+    color: var(--lade-muted-text);
   }
 
   /* AVAILABLE slots — empty parking spot. Flat tinted fill (the
@@ -1882,18 +1923,19 @@ const parkingOwnStyles = css`
   .slot-overlay-icon ha-icon {
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
   }
+  /* The icon is all such a slot shows until it is revealed, so it takes
+     the text tones: on its own tint the plain colour is under 3:1. */
   .slot-overlay-icon.tone-warning {
-    color: var(--lade-warning);
+    color: var(--lade-warning-text);
   }
   .slot-overlay-icon.tone-error {
-    color: var(--lade-error);
+    color: var(--lade-error-text);
   }
   .slot-overlay-icon.tone-info {
-    color: var(--lade-info);
+    color: var(--lade-info-text);
   }
   .slot-overlay-icon.tone-muted {
-    color: var(--secondary-text-color);
-    opacity: 0.7;
+    color: var(--lade-muted-text);
   }
   .parking-slot.has-overlay .slot-inner {
     opacity: 0;
@@ -1935,9 +1977,6 @@ const parkingOwnStyles = css`
     box-shadow:
       inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent),
       inset 0 -2px 0 color-mix(in srgb, #000 18%, transparent);
-  }
-  .parking-slot.is-unknown {
-    opacity: 0.85;
   }
 
   /* Spots that don't fit the plug and power filter are painted as a
@@ -1986,7 +2025,7 @@ const parkingOwnStyles = css`
     display: none;
   }
   .parking-slot.is-unmatched .slot-kw {
-    color: var(--secondary-text-color);
+    color: var(--lade-muted-text);
   }
 
   /* ── Empty state ─────────────────────────────────────────────────── */
@@ -2062,6 +2101,13 @@ const parkingOwnStyles = css`
   .wrap[data-asphalt-style="textured"] .parking-lot {
     --primary-text-color: #eceff1;
     --secondary-text-color: #cdd2d7;
+    /* Mixed again here: the ones on :host were computed with the theme's
+       text colour, which is dark in a light theme. */
+    --lade-rt-text:      color-mix(in srgb, var(--lade-rt) 40%, #eceff1);
+    --lade-warning-text: color-mix(in srgb, var(--lade-warning) 40%, #eceff1);
+    --lade-error-text:   color-mix(in srgb, var(--lade-error) 50%, #eceff1);
+    --lade-info-text:    color-mix(in srgb, var(--lade-info) 50%, #eceff1);
+    --lade-muted-text:   #cdd2d7;
   }
   /* Per-slot background-position offsets so adjacent slots show
      different windows onto the noise. Seven nth-child buckets cycle
@@ -2099,30 +2145,13 @@ const parkingOwnStyles = css`
   .wrap[data-icon-paint="white"] .slot-status-busy,
   .wrap[data-icon-paint="white"] .slot-status-warn,
   .wrap[data-icon-paint="white"] .slot-status-unknown {
-    /* Force full opacity so .tone-muted (which sets opacity:0.7 in
-       its base rule) reads as proper white paint and not faded grey.
-       The hover-fade rule that sets opacity:0 is re-declared below
-       with higher specificity so it still wins on hover/focus.
-       No mix-blend-mode here — soft-light/overlay both dragged the
+    /* No mix-blend-mode here — soft-light/overlay both dragged the
        white toward grey unevenly across icons (the inner ha-icon
        drop-shadow filter establishes a stacking context that made
        blend application inconsistent). Pure white reads more
        cleanly as paint; the painted-on feel comes from the visible
        grain AROUND the icons. */
     color: rgba(255, 255, 255, 0.95);
-    opacity: 1;
-  }
-  /* Re-declare the hover/focus/revealed fade with higher specificity
-     than the white-paint block above (which sets opacity:1). Without
-     this, opacity:1 wins by source order + equal specificity and the
-     icon never fades. */
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay:hover .slot-car,
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay:hover .slot-overlay-icon,
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay:focus-visible .slot-car,
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay:focus-visible .slot-overlay-icon,
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay.is-revealed .slot-car,
-  .wrap[data-icon-paint="white"] .parking-slot.has-overlay.is-revealed .slot-overlay-icon {
-    opacity: 0;
   }
 
   /* ── Responsive density tiers (container queries) ─────────────────── */
@@ -2135,16 +2164,6 @@ const parkingOwnStyles = css`
     }
   }
   @container plcard (inline-size < 360px) {
-    :host {
-      --lade-pad-x: 14px;
-      --lade-pad-y: 12px;
-      --lade-tile-size: 36px;
-      --lade-slot-size: 84px;
-      --lade-slot-height: 100px;
-    }
-    .metric-num {
-      font-size: 2rem;
-    }
     .icon-tile {
       --mdc-icon-size: 20px;
     }
@@ -2163,16 +2182,6 @@ const parkingOwnStyles = css`
     }
   }
   @container plcard (inline-size > 480px) {
-    :host {
-      --lade-pad-x: 20px;
-      --lade-pad-y: 16px;
-      --lade-tile-size: 44px;
-      --lade-slot-size: 110px;
-      --lade-slot-height: 132px;
-    }
-    .metric-num {
-      font-size: 2.5rem;
-    }
     .icon-tile {
       --mdc-icon-size: 24px;
     }
@@ -2220,16 +2229,9 @@ const parkingOwnStyles = css`
 // shared baseline.
 // ---------------------------------------------------------------------------
 
-export const cardStyles = [
-  sharedVersionBanner,
-  sharedUnreachable,
-  sharedFooter,
-  sharedReducedMotion,
-  cardOwnStyles,
-];
+export const cardStyles = [sharedUnreachable, sharedFooter, sharedReducedMotion, cardOwnStyles];
 
 export const parkingLotStyles = [
-  sharedVersionBanner,
   sharedUnreachable,
   sharedFooter,
   sharedReducedMotion,

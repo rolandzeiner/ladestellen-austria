@@ -79,7 +79,7 @@ Things in `vite.config.ts` that fail silently if you change them:
 - **`codeSplitting: false`.** The bundle is one file; a dashboard resource can't load a second chunk the bundler decided on. Nothing is dynamically imported today, and this keeps a future `import()` from emitting a chunk next to the bundle.
 - **`emptyOutDir: false`.** Vite empties the output directory before each build by default, and `www/` sits inside the integration package.
 
-The `vite` override in `package.json` must name the same version as `vite-plus`. It keeps npm from installing upstream Vite next to Vite+'s core. Dependabot bumps `vite-plus` but not the override, and `src/toolchain.test.ts` fails until both match. Bump with `npx --package=vite-plus@<new> vp migrate --no-interactive`, which moves both; `npm install vite-plus@<new>` fails with ERESOLVE.
+The `vite` override in `package.json` must name the core that the installed `vite-plus` depends on (`dependencies.vite` in its `package.json`; since Vite+ 1.7.0 the core is versioned after the Vite it wraps, not after Vite+). It keeps npm from installing upstream Vite next to Vite+'s core. Dependabot bumps `vite-plus` but not the override, and `src/toolchain.test.ts` fails until both match. Bump with `npx --package=vite-plus@<new> vp migrate --no-interactive`, which moves both; `npm install vite-plus@<new>` fails with ERESOLVE.
 
 The build does not type-check. `vp check` is the only thing between a type error and a green build, which is why the gate runs it as its own step. It also catches a backtick inside a Lit `css` or `html` template, comments included, which ends the template early and fails the card at load while the build stays green.
 
@@ -129,7 +129,7 @@ Two of these are easy to skip and expensive to skip:
 - Unknown markers fail the run (`strict_markers`), a hung fixture fails after 15 s, and a `DeprecationWarning` reached through our own code is an error (`pytest.ini` says which libraries are exempt and how to add one).
 - `tests/test_coordinator.py` pins the translation key each API error turns into; a new API error joins it, and its key goes into `strings.json` in the same change.
 
-**Card.** The suites sit beside the sources as `src/**/*.test.ts` and import from `vite-plus/test`, not `vitest`. Pure functions run in plain Node: the formatters and status classification (`utils.test.ts`), the station filters, opening hours and row status (`station-logic.test.ts`), the lifecycle helpers both cards and both editors share (`card-lifecycle.test.ts`), the language packs (`localize/localize.test.ts`), the CSS text of the grid-cell rules (`grid-cell.test.ts`) and the Vite+ pins named in *Card toolchain* (`toolchain.test.ts`). Anything that needs a DOM opts in with a `@vitest-environment happy-dom` line in the file's leading comment: `card-smoke.test.ts` mounts both cards and both editors, checks the decorator wiring, the error states, the accessibility tree of the station rows and the editors' chip filters; `editor-panels.test.ts` registers a stand-in expansion panel to check the editors' groups and what their forms save; `render-snapshot.test.ts` holds the snapshots under *Snapshots*.
+**Card.** The suites sit beside the sources as `src/**/*.test.ts` and import from `vite-plus/test`, not `vitest`. Pure functions run in plain Node: the formatters and status classification (`utils.test.ts`), the station filters, opening hours and row status (`station-logic.test.ts`), the lifecycle helpers both cards and both editors share (`card-lifecycle.test.ts`), the language packs (`localize/localize.test.ts`), the CSS text of the grid-cell rules (`grid-cell.test.ts`) and the Vite+ pins named in *Card toolchain* (`toolchain.test.ts`). Anything that needs a DOM opts in with a `@vitest-environment happy-dom` line in the file's leading comment: `card-smoke.test.ts` mounts both cards and both editors, checks the decorator wiring, the error states, the accessibility tree of the station rows and the editors' chip filters; `editor-panels.test.ts` registers a stand-in expansion panel to check the editors' groups and what their forms save; `render-snapshot.test.ts` holds the snapshots under *Snapshots*; `version-banner.test.ts` covers the portfolio's version banner and its reload.
 
 - The HA components the cards and editors host (`ha-card`, `ha-form`, `ha-icon`, `ha-alert`, `ha-expansion-panel`) are deliberately never defined in tests. An undefined element is inert, Lit renders straight through it, and not stubbing them is what keeps this layer free of a test harness. `card-smoke.test.ts` therefore sees every editor group drawn open.
 - happy-dom lays nothing out: `getBoundingClientRect()` is all zeros, so nothing here asserts a size.
@@ -145,7 +145,7 @@ On the card side, `src/render-snapshot.test.ts` pins the markup of the station d
 
 ### Coverage
 
-`pytest.ini` enforces `--cov-fail-under=90` on the package total; `pytest tests/ --cov-report=term-missing` gives the per-file view. The card side has no gate and the provider is not a dependency. To see which branches a change left unexercised, install it for one run at the Vitest version Vite+ bundles:
+`pytest.ini` enforces `--cov-fail-under=95` on the package total; `pytest tests/ --cov-report=term-missing` gives the per-file view. The card side has no gate and the provider is not a dependency. To see which branches a change left unexercised, install it for one run at the Vitest version Vite+ bundles:
 
 ```bash
 V=$(npx vp toolchain vitest | grep -oE 'vitest@[0-9.]+' | head -1 | cut -d@ -f2)
@@ -158,7 +158,7 @@ npx vp test run --coverage --coverage.provider=v8 --coverage.reporter=text \
 
 ## Version sync
 
-`manifest.json` `version` and `src/const.ts` `CARD_VERSION` must match byte for byte. `const.py` derives its value from the manifest at import, so the Python side needs no edit, and `tests/test_card_version.py` enforces the pair. Both cards read the one constant. The failure mode: a card's version check sees a mismatch, shows the reload banner, the reload re-serves the same bundle, and the banner comes back, for every user. A bump edits both files, rebuilds the bundle and commits all three together. Neither carries a `-beta` suffix: a pre-release has the final release's number and GitHub's pre-release flag. The README badge reads the latest release tag and needs no edit.
+`manifest.json` `version` and `src/const.ts` `CARD_VERSION` must match byte for byte. `const.py` derives its value from the manifest at import, so the Python side needs no edit, and `tests/test_card_version.py` enforces the pair. Both cards read the one constant. The failure mode: both cards' banners ask every user to reload, and after the reload say the old card is still cached, until the pair matches again. A bump edits both files, rebuilds the bundle and commits all three together. Neither carries a `-beta` suffix: a pre-release has the final release's number and GitHub's pre-release flag. The README badge reads the latest release tag and needs no edit.
 
 ## Dependencies
 
@@ -166,7 +166,7 @@ npx vp test run --coverage --coverage.provider=v8 --coverage.reporter=text \
 |---|---|---|
 | `ruff`, `mypy` | exact, `requirements_test.txt` | CI runs nightly; a floating linter turns the build red with no code change. The `rev:` in `.pre-commit-config.yaml` must match; check both tools when bumping either. |
 | `pytest-homeassistant-custom-component` | `>=` floor with a `<` cap | it tracks HA core; pinning it would freeze the HA version tested against |
-| `vite-plus` | exact, `package.json` | it decides what the committed bundle looks like; the `vite` override names the same version |
+| `vite-plus` | exact, `package.json` | it decides what the committed bundle looks like; the `vite` override names the core it depends on |
 | `happy-dom` | exact | it decides what the DOM suites see; the siblings keep one version |
 | `lit` | exact | it is inlined into the bundle, so a bump changes the committed file; bumping it on purpose keeps the bundle diff explainable |
 
@@ -206,7 +206,8 @@ The cards' strings live in `src/localize/languages/{de,en}.json`, with `common`,
 | `src/editor.ts`, `src/parking-editor.ts`, `src/editor-panels.ts` | The two `ha-form` editors and the groups, labels and save logic they share. |
 | `src/station-logic.ts` | Station predicates and filtering: amenities, connectors, payment, opening hours, row status. |
 | `src/utils.ts` | Formatters and status classification both cards call on every render. |
-| `src/card-lifecycle.ts`, `src/shared-render.ts` | What both cards and both editors share: language sync, the version probe, the grid-cell height test, the stub entity; the version banner, the outage notice and the attribution footer. |
+| `src/card-lifecycle.ts`, `src/shared-render.ts` | What both cards and both editors share: language sync, the entity-state gate, the grid-cell height test, the stub entity; the missing-entity warning, the outage notice and the attribution footer. |
+| `src/version-banner.ts` | The portfolio's version banner, copied byte for byte from the card scaffold (don't edit it here). |
 | `src/styles.ts` | The style fragments composed into both cards' styles. |
 | `src/types.ts` | The card configs, the station shape and the filter option tables. |
 | `src/localize/` | The cards' strings and their test. |

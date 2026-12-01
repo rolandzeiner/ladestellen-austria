@@ -5,38 +5,12 @@
 // set-the-flag-before-awaiting ordering), so they live once, here: a
 // guard copied per class is a guard that gets fixed in one place and
 // left wrong in the others.
-//
-// `checkCardVersionWS` lives here rather than in shared-render.ts
-// because it is a lifecycle concern, not a render one.
 
 import type { PropertyValues } from "lit";
 
 import type { HomeAssistant } from "./types";
-import { CARD_VERSION } from "./const";
+import { DOMAIN } from "./const";
 import { setLanguage } from "./localize/localize";
-
-/** The integration's domain, as the entity registry reports it. */
-const INTEGRATION_DOMAIN = "ladestellen_austria";
-
-/**
- * Probe the backend's card-version WebSocket command. Returns the
- * server-reported version when it differs from CARD_VERSION (i.e.
- * banner should appear), or null otherwise. Silent on transport error
- * — older HA installs without the handler simply don't surface a
- * mismatch, which is correct (cache-buster URL still applies).
- */
-export async function checkCardVersionWS(hass: HomeAssistant | undefined): Promise<string | null> {
-  if (!hass?.callWS) return null;
-  try {
-    const r = await hass.callWS<{ version?: string }>({
-      type: "ladestellen_austria/card_version",
-    });
-    if (r?.version && r.version !== CARD_VERSION) return r.version;
-  } catch {
-    // Silent: older backend without the WS handler.
-  }
-  return null;
-}
 
 /**
  * Push `hass.language` into the localize() helper when hass changes.
@@ -59,7 +33,8 @@ export function syncCardLanguage(
  * configured entity's state object actually changed identity.
  *
  * Returns true (update) when there is no previous hass, no configured
- * entity, or the UI language changed — conservative on purpose.
+ * entity, or something else the cards read off hass changed (the UI
+ * language, light or dark theme, the time zone) — conservative on purpose.
  */
 export function shouldUpdateForEntityState(
   changedProps: PropertyValues,
@@ -71,6 +46,11 @@ export function shouldUpdateForEntityState(
   // A language switch changes no entity state; without this the card keeps
   // the old language until its sensor next updates.
   if (prev.language !== hass.language) return true;
+  // Nor does a switch between a light and a dark theme, which picks the
+  // footer logo's silhouette when logo_adapt_to_theme is on.
+  if (prev.themes?.darkMode !== hass.themes?.darkMode) return true;
+  // Opening hours are judged in HA's time zone.
+  if (prev.config?.time_zone !== hass.config?.time_zone) return true;
   return prev.states[entity] !== hass.states[entity];
 }
 
@@ -81,38 +61,6 @@ export function shouldUpdateForEntityState(
  */
 export function findStubEntity(entities: string[]): string {
   return entities.find((e) => e.startsWith("sensor.") && e.includes("ladestelle")) ?? "";
-}
-
-// Elements whose version probe has already been started. A WeakSet so
-// the entry is collected with the element; it is added *before* the
-// await, so a second call during the in-flight probe is a no-op.
-const versionCheckStarted = new WeakSet();
-
-/**
- * Fire the WS card-version probe at most once per element.
- *
- * Call from both `firstUpdated` and `updated` — the first covers the
- * normal mount, the second covers `hass` arriving after the first
- * update, and the once-guard makes the double call harmless.
- *
- * `isConnected` is checked inside the late callback so the probe can
- * never write state onto an element the user already navigated away
- * from.
- */
-export function runVersionCheckOnce(
-  // `hass` is `?: ... | undefined`, not just `?:`: under
-  // exactOptionalPropertyTypes an optional-only property may be omitted
-  // but may not hold `undefined`, and a card genuinely holds an undefined
-  // `hass` before HA assigns it — which is the case the guard below
-  // exists for.
-  host: { hass?: HomeAssistant | undefined; isConnected: boolean },
-  onMismatch: (version: string) => void,
-): void {
-  if (!host.hass || versionCheckStarted.has(host)) return;
-  versionCheckStarted.add(host);
-  void checkCardVersionWS(host.hass).then((mismatch) => {
-    if (host.isConnected && mismatch) onMismatch(mismatch);
-  });
 }
 
 /**
@@ -133,7 +81,7 @@ export function entitySuggestionFor(cardType: `custom:${string}`): (
 } | null {
   return (hass: HomeAssistant, entityId: string) => {
     if (!entityId.startsWith("sensor.")) return null;
-    if (hass?.entities?.[entityId]?.platform !== INTEGRATION_DOMAIN) {
+    if (hass?.entities?.[entityId]?.platform !== DOMAIN) {
       return null;
     }
     return { config: { type: cardType, entity: entityId } };
