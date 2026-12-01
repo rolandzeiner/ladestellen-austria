@@ -380,6 +380,20 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
        ring of a control that lands flush with it. */
     scroll-padding-block: 6px;
   }
+  /* While the version banner shows above .card-content, the banner and the
+     footer together can be taller than a min_rows cell, and the footer
+     ended below it with nothing to scroll. Then the content and the footer
+     scroll as one in .card-content, and .wrap stops scrolling, so one
+     scroller never sits inside another. The banner sets [hidden] on itself
+     when it has nothing to say, which ends this. */
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
+    overflow-y: auto;
+    scroll-padding-block: 6px;
+  }
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .wrap {
+    flex: none;
+    overflow-y: visible;
+  }
   /* Slotted child of <ha-card>. Reset HA's default 16px padding — every
      region inside .wrap supplies its own spacing tuned to the new tile
      vocabulary. */
@@ -1674,6 +1688,20 @@ let{kind:r,metadata:i}=n,a=globalThis.litPropertyMetadata.get(i);if(a===void 0&&
        an offset of up to 3 px); without it the scroller's edge cuts the
        ring of a control that lands flush with it. */
     scroll-padding-block: 6px;
+  }
+  /* While the version banner shows above .card-content, the banner and the
+     footer together can be taller than a min_rows cell, and the footer
+     ended below it with nothing to scroll. Then the content and the footer
+     scroll as one in .card-content, and .wrap stops scrolling, so one
+     scroller never sits inside another. The banner sets [hidden] on itself
+     when it has nothing to say, which ends this. */
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .card-content {
+    overflow-y: auto;
+    scroll-padding-block: 6px;
+  }
+  ha-card.fixed-height:has(> :not(.card-content, [hidden])) .wrap {
+    flex: none;
+    overflow-y: visible;
   }
   .card-content {
     padding: 0;

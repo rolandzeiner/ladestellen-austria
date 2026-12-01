@@ -57,4 +57,14 @@ describe.each([
     expect(rule(css, ":host")).not.toMatch(/block-size|height:\s*100%/);
     expect(rule(css, "ha-card")).not.toMatch(/block-size|height:\s*100%/);
   });
+
+  // The version banner is the first child of ha-card. In a fixed-height cell
+  // it and a pinned footer can outgrow the cell, so while it shows, the
+  // footer scrolls with the content in one scroller instead of ending below.
+  it("scrolls the footer with the content while the version banner shows", () => {
+    const shown = "ha-card.fixed-height:has(> :not(.card-content, [hidden]))";
+    expect(rule(css, `${shown} .card-content`)).toMatch(/overflow-y:\s*auto/);
+    expect(rule(css, `${shown} .wrap`)).toMatch(/overflow-y:\s*visible/);
+    expect(rule(css, `${shown} .wrap`)).toMatch(/flex:\s*none/);
+  });
 });
