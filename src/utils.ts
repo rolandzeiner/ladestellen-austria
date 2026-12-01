@@ -15,7 +15,7 @@
 import type { Point } from "./types";
 import { localize } from "./localize/localize";
 
-export type RackStatus = "ok" | "busy" | "warn" | "unknown" | "empty";
+type RackStatus = "ok" | "busy" | "warn" | "unknown" | "empty";
 
 /**
  * Resolve a point's AC/DC label from point.electricityType. Collapses
@@ -135,8 +135,8 @@ export function slotStatusShortKey(status: string): string {
  * Tone keys map to CSS classes (.tone-warning / .tone-error / .tone-info
  * / .tone-muted) on the overlay span — see parkingLotStyles.
  */
-export type SlotOverlayTone = "warning" | "error" | "info" | "muted";
-export type SlotBgTint = "warning" | "info" | "error";
+type SlotOverlayTone = "warning" | "error" | "info" | "muted";
+type SlotBgTint = "warning" | "info" | "error";
 export interface SlotOverlay {
   icon: string;
   tone: SlotOverlayTone;
@@ -186,7 +186,7 @@ function slotOverlayIcon(status: string): SlotOverlay | null {
  * SVG-car overlay choice. Booleans `isAvailable` / `isBusy` / `isWarn`
  * mirror the bucket so call sites stay readable.
  */
-export interface SlotVariant {
+interface SlotVariant {
   bucket: RackStatus;
   isAvailable: boolean;
   isBusy: boolean;

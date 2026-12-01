@@ -195,7 +195,7 @@ export function statusLevel(
 }
 
 /** The filter-relevant slice of the card config. */
-export type StationFilters = Pick<
+type StationFilters = Pick<
   LadestellenAustriaCardConfig,
   "only_available" | "only_free" | "only_open" | "connector_types" | "amenities" | "payment_methods"
 >;
@@ -337,7 +337,7 @@ export function hasUsableSpot(
 }
 
 /** What the parking card shows when no station qualifies. */
-export type ParkingEmptyKey =
+type ParkingEmptyKey =
   | "parking.no_station_selected"
   | "parking.station_not_found"
   | "parking.no_stations"

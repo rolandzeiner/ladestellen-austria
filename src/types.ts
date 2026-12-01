@@ -200,7 +200,7 @@ export const CONNECTOR_FILTER_OPTIONS: string[] = [
 // resolves through the localize dictionary, `icon` renders the chip.
 // The same keys are used in _filterStations to index into Station
 // fields via the AMENITY_FLAG_GETTERS map.
-export interface AmenityFilterOption {
+interface AmenityFilterOption {
   key: string;
   icon: string;
   label_key: string;
@@ -233,7 +233,7 @@ export const AMENITY_FILTER_OPTIONS: ReadonlyArray<AmenityFilterOption> = [
 // authenticationMode string the /search response emits on each point;
 // storing the raw string keeps the filter stable if we ever re-skin
 // auth labels.
-export interface PaymentFilterOption {
+interface PaymentFilterOption {
   key: string;
   icon: string;
   label_key: string;
@@ -252,7 +252,7 @@ export const PAYMENT_FILTER_OPTIONS: ReadonlyArray<PaymentFilterOption> = [
   },
 ];
 
-export interface ConnectorType {
+interface ConnectorType {
   key: string;
   description: string;
   legacy: boolean;
