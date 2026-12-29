@@ -1,7 +1,7 @@
 # <sub><sub><img src="https://raw.githubusercontent.com/rolandzeiner/ladestellen-austria/main/custom_components/ladestellen_austria/brand/icon.png" width="40" height="40" alt=""></sub></sub> Ladestellen Austria
 
 [![Marketplace](https://img.shields.io/badge/Marketplace-Catalog-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
-[![HA min version](https://img.shields.io/badge/Home%20Assistant-%3E%3D2025.1-blue.svg)](https://www.home-assistant.io/)
+[![HA min version](https://img.shields.io/badge/Home%20Assistant-%3E%3D2025.11-blue.svg)](https://www.home-assistant.io/)
 [![Version](https://img.shields.io/github/v/release/rolandzeiner/ladestellen-austria?label=version&color=blue)](https://github.com/rolandzeiner/ladestellen-austria/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![vibe-coded](https://img.shields.io/badge/vibe-coded-ff69b4?logo=musicbrainz&logoColor=white)](https://en.wikipedia.org/wiki/Vibe_coding)
@@ -40,7 +40,7 @@ EV charging stations near you in Home Assistant, from E-Control's official [Lade
 
 ## Requirements
 
-- Home Assistant **2025.1.0** or newer.
+- Home Assistant **2025.11.0** or newer.
 - A free API key from [ladestellen.at](https://admin.ladestellen.at/#/api/registrieren), registered for a domain name (see *Known limitations*).
 
 > [!IMPORTANT]
