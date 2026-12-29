@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -104,10 +106,9 @@ async def test_reauth_success_updates_credentials(
 ) -> None:
     """A successful reauth rewrites api_key + domain on the entry.
 
-    `mock_fetch` is required because reauth ends in
-    async_update_and_abort, whose entry-data change fires the update
-    listener and reloads the entry — that in turn triggers a coordinator
-    first_refresh that we don't want to hit the real upstream API.
+    `mock_fetch` is required because reauth reloads the entry, and that
+    triggers a coordinator first_refresh that we don't want to hit the
+    real upstream API.
     """
     entry = _entry(hass)
     flow = await _start_reauth(hass, entry)
@@ -122,6 +123,51 @@ async def test_reauth_success_updates_credentials(
     assert refreshed is not None
     assert refreshed.data[CONF_API_KEY] == "fresh-key"
     assert refreshed.data[CONF_DOMAIN] == "neue-seite.at"
+
+
+@pytest.mark.parametrize("setup_failed", [False, True])
+@pytest.mark.parametrize("source", ["reauth", "reconfigure"])
+async def test_a_new_key_reloads_once(
+    hass: HomeAssistant, mock_fetch: AsyncMock, source: str, setup_failed: bool
+) -> None:
+    """New settings take effect at once, also when the setup had failed on the old.
+
+    The update listener exists only after a successful setup. A flow that
+    relies on it alone says "successful" while the entry stays dead.
+    """
+    entry = _entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    if setup_failed:
+        with patch(
+            "custom_components.ladestellen_austria.async_setup_entry",
+            return_value=False,
+        ):
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    user_input: dict[str, object] = {
+        CONF_API_KEY: "fresh-key",
+        CONF_DOMAIN: "www.meineseite.at",
+    }
+    if source == "reauth":
+        flow = await entry.start_reauth_flow(hass)
+    else:
+        flow = await entry.start_reconfigure_flow(hass)
+        user_input["location"] = {"latitude": 48.21, "longitude": 16.37}
+        user_input[CONF_SCAN_INTERVAL] = 30
+
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == f"{source}_successful"
+    assert reload.call_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data[CONF_API_KEY] == "fresh-key"
 
 
 async def test_reauth_moves_the_unique_id_with_the_domain(

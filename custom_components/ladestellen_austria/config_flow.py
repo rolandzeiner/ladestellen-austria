@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -357,6 +358,19 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"registration_url": REGISTRATION_URL},
         )
 
+    def _save_and_abort(self, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
+        """Write the entry and end the flow; the entry is reloaded exactly once.
+
+        A loaded entry has the update listener from __init__.py, which reloads
+        on this write; a reloading abort next to it would reload twice. An
+        entry whose setup failed has no listener, so the flow reloads it here:
+        otherwise it says "successful" and the entry stays dead until the next
+        restart.
+        """
+        if entry.state is ConfigEntryState.LOADED:
+            return self.async_update_and_abort(entry, **changes)
+        return self.async_update_reload_and_abort(entry, **changes)
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -397,7 +411,7 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                     # truth. The options flow stores the interval in
                     # entry.options, and every reader merges options over
                     # data, so a copy left there would outrank this write.
-                    return self.async_update_and_abort(
+                    return self._save_and_abort(
                         entry,
                         data=_build_entry_data(cleaned),
                         unique_id=new_unique_id,
@@ -460,7 +474,7 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                     new_unique_id = _compute_unique_id(data)
                     if self._held_by_another_entry(entry, new_unique_id):
                         return self.async_abort(reason="already_configured")
-                    return self.async_update_and_abort(
+                    return self._save_and_abort(
                         entry, data=data, unique_id=new_unique_id
                     )
 
