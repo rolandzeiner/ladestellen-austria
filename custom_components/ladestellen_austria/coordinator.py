@@ -607,7 +607,10 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 from . import _dev_fixture  # type: ignore[attr-defined,unused-ignore]
 
                 stations = [_dev_fixture.STATION, *stations]
-        stations.sort(key=lambda s: s.get("distance") or float("inf"))
+        # A distance of 0 is the nearest there is; only a missing one goes last.
+        stations.sort(
+            key=lambda s: float("inf") if s.get("distance") is None else s["distance"]
+        )
         truncated = stations[:DEFAULT_MAX_RESULTS]
 
         # Sort each station's points by the operator-issued ordinal that

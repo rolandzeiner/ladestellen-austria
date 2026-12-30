@@ -331,6 +331,21 @@ async def test_update_sorts_and_truncates_to_max_results(
     assert data["live_status_available"] is True
 
 
+async def test_a_station_at_no_distance_is_the_nearest(hass: HomeAssistant) -> None:
+    """A distance of 0 comes first; a station without one comes last."""
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coordinator = LadestellenAustriaCoordinator(hass, entry)
+    payload = [
+        {"label": "unknown"},
+        {"label": "near", "distance": 0.4},
+        {"label": "here", "distance": 0},
+    ]
+    _attach_session(coordinator, _json_resp(payload))
+    data = await coordinator._async_update_data()
+    assert [s["label"] for s in data["stations"]] == ["here", "near", "unknown"]
+
+
 async def test_update_handles_empty_payload(hass: HomeAssistant) -> None:
     """Empty result list yields nearest=None without raising."""
     entry = _make_entry()
