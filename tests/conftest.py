@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.ladestellen_austria.const import (
@@ -17,9 +17,6 @@ from custom_components.ladestellen_austria.const import (
     CONF_DOMAIN,
     DOMAIN,
 )
-
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 
 EXAMPLE_STATIONS = [
     {
@@ -81,7 +78,7 @@ def make_entry(
     """Build a MockConfigEntry with sensible defaults for this integration.
 
     One canonical entry-builder for all tests. Pass `hass` to also
-    register the entry on the bus (most tests want this); omit `hass`
+    register the entry with it (most tests want this); omit `hass`
     for tests that operate on the entry without a HA core (rare).
     `data_overrides` is shallow-merged onto BASE_ENTRY_DATA so callers
     can flip a single field without restating the rest.
@@ -114,7 +111,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def mock_aiohttp_session() -> Generator[None]:
     """Mock the aiohttp session to prevent pycares DNS background thread.
 
-    pytest-homeassistant-custom-component's verify_cleanup fixture asserts no
+    pytest-homeassistant's verify_cleanup fixture asserts no
     stray threads remain at teardown; the DNS-resolver thread violates that.
     """
     with patch(
@@ -147,7 +144,7 @@ def no_deprecated_ha_api(
 ) -> Generator[None]:
     """Fail any test that trips Home Assistant's deprecation channel.
 
-    `frame.report_usage` logs through `_LOGGER.warning` and never calls
+    `frame.report_usage` writes to HA's logger and never calls
     `warnings.warn`, so `pytest.ini`'s `error::DeprecationWarning` filter
     cannot see it. This is that filter's counterpart for HA's own channel,
     and it runs on every test rather than on one.
@@ -163,12 +160,9 @@ def no_deprecated_ha_api(
       *test* file. Governed by `core_behavior`, the strictest tier, and so
       the first to turn a warning into a `RuntimeError`.
 
-    Watching only the first shape is what let `device_registry.async_get_device`
-    reach a hard CI failure on 2026-08-29. The deprecation had been logging
-    since HA 2026.7, but only ever from the test file, so the old single-test
-    tripwire never saw it. Catching both shapes means a deprecation fails the
-    build while it is still a warning in our tier, which makes the eventual
-    flip to ERROR a no-op.
+    A deprecated call made from a test file only ever shows the second shape.
+    Catching both means a deprecation fails the build while it is still a
+    warning in our tier, which makes the eventual flip to ERROR a no-op.
 
     Records are read per phase via `get_records`, not from `caplog.text`:
     pytest installs a fresh handler for each of setup/call/teardown, so by

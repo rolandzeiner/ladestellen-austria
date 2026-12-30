@@ -27,10 +27,10 @@ Before a PR, run the gate in *Verification gate*. It is what CI runs, so failing
 ## Python environment
 
 - The project uses [`uv`](https://docs.astral.sh/uv/) for Python environments, the same tool CI installs with (`astral-sh/setup-uv` and `uv pip install --system`), so a gate that passes locally resolves what CI resolves. Plain `python -m venv` and `pip` work too.
-- `3.14` is the CI interpreter and what `pytest-homeassistant-custom-component` requires. It is deliberately not the support floor; see *Two Python versions*.
+- `3.14` is the CI interpreter and what `pytest-homeassistant` requires. It is deliberately not the support floor; see *Two Python versions*.
 - `pre-commit install` runs ruff, ruff-format, mypy and `vp check` on every commit, plus the whitespace hooks, from which the built bundle is excluded (see *Card toolchain*).
-- A venv built months ago drifts from `requirements_test.txt`. Re-run `uv pip install -U -r requirements_test.txt` after a pin bump and whenever you come back to the repo; the `-U` is what moves a floating range such as PHACC's.
-- `requirements_test.txt` carries its own rules in its header comment: PHACC governs the test stack, and nothing it pins is declared again.
+- A venv built months ago drifts from `requirements_test.txt`. Re-run `uv pip install -U -r requirements_test.txt` after a pin bump and whenever you come back to the repo; the `-U` is what moves a floor such as `pytest-homeassistant`'s.
+- `requirements_test.txt` carries its own rules in its header comment: `pytest-homeassistant` governs the test stack, and nothing it pins is declared again.
 - `custom_components/ladestellen_austria/_dev_fixture.py` is gitignored and the `no-dev-fixture` CI job fails if it ever lands. The coordinator imports it only when `LADESTELLEN_AUSTRIA_DEV_FIXTURE=1` is set, to inject a synthetic station with every status for local card work.
 
 ## Two Python versions
@@ -40,12 +40,12 @@ Every change has to respect both, and conflating them has shipped a broken relea
 | Axis | Version | Where it is declared |
 |---|---|---|
 | **Runtime**: what we develop and test on | 3.14 | `validate.yml` `tests` job, your local venv |
-| **Floor**: the oldest Python we must still run on | 3.12 | `pyproject.toml` `[tool.ruff] target-version`, the `compile-floor-python` CI job |
+| **Floor**: the oldest Python we must still run on | 3.13 | `pyproject.toml` `[tool.ruff] target-version`, the `compile-floor-python` CI job |
 
-The floor is whatever `hacs.json`'s `homeassistant` value requires. HA 2025.1.0 declares `REQUIRED_PYTHON_VER = (3, 12, …)`, which you can check rather than remember:
+The floor is whatever `hacs.json`'s `homeassistant` value requires. HA 2025.11.0 declares `REQUIRED_PYTHON_VER = (3, 13, …)`, which you can check rather than remember:
 
 ```bash
-gh api "repos/home-assistant/core/contents/homeassistant/const.py?ref=2025.1.0" \
+gh api "repos/home-assistant/core/contents/homeassistant/const.py?ref=2025.11.0" \
   --jq .content | base64 -d | grep REQUIRED_PYTHON_VER
 ```
 
@@ -71,6 +71,7 @@ Things in `vite.config.ts` that fail silently if you change them:
 - **One entry, one bundle, two cards.** The station list card and the parking card ship from a single `ladestellen-austria-card.js` on purpose: they share the localize helper, the formatters, the status mapping, the slot palette, the footer and the version banner. The reasoning sits above `entry:`. Don't split it into one bundle per card.
 - The banner must be a **legal** comment, `/*! ... */`, with `comments: { legal: true }`. The minifier strips a `//` banner without a word; only the built file's first bytes show it.
 - **`minify` lives on `rolldownOptions.output`, with `dropConsole: false`.** Vite's library mode skips whitespace minification for ES output, so `build.minify` alone ships the bundle with its whitespace left in. `dropConsole` is all-or-nothing, and a `console.*` call in a `catch` block is the only client-side failure signal a card has.
+- **`plugins` runs `scripts/strip-css-comments.mjs` in production builds.** A minifier only minifies JavaScript, and a Lit `css` template's contents are string data, so without it every CSS comment and its indentation ship to users. It is a file shared with the sibling cards, byte for byte (don't edit it here), with its types in `scripts/strip-css-comments.d.mts` and its test in `src/strip-css-comments.test.ts`; it stays off under `npm run dev` and `vp test`. `.gitignore` re-includes both files by name, which only works under `scripts/*`, never `scripts/`.
 - **Dev vs prod comes from `--mode development`** (`npm run dev`). A plain `vp build` is production: minified, no sourcemap.
 - **`fmt.embeddedLanguageFormatting` stays `"off"`.** Otherwise Oxfmt reformats Lit `html` and `css` templates and changes the whitespace inside rendered elements, which is a DOM change, not a style change.
 - **Decorators are not configured.** Rolldown reads `tsconfig.json` itself and enables Lit's legacy decorators from it. If that ever regresses, class fields overwrite Lit's accessors and reactivity dies while the build stays green; `src/card-smoke.test.ts` reads `elementProperties` back off each element and catches it.
@@ -123,7 +124,7 @@ Two of these are easy to skip and expensive to skip:
 
 ## Tests
 
-**Python.** `pytest tests/` runs on `pytest-homeassistant-custom-component`. `tests/conftest.py` holds what a new test starts from: `make_entry()` builds a config entry, `make_response_cm()` wraps a fake HTTP response, the `mock_fetch` fixture stands in for the upstream, and three autouse fixtures (`auto_enable_custom_integrations`, `mock_aiohttp_session` and `no_deprecated_ha_api`) are on in every test. `test_api.py` is an AST guard: it fails on any Home Assistant or package import in `api.py`. `test_user_agent.py` checks both outbound call sites, the coordinator and the config flow's trial search, and `test_status_parity.py` holds the Python status normaliser and the card's to the same buckets. The harness traps that cost an afternoon:
+**Python.** `pytest tests/` runs on `pytest-homeassistant`. `tests/conftest.py` holds what a new test starts from: `make_entry()` builds a config entry, `make_response_cm()` wraps a fake HTTP response, the `mock_fetch` fixture stands in for the upstream, and three autouse fixtures (`auto_enable_custom_integrations`, `mock_aiohttp_session` and `no_deprecated_ha_api`) are on in every test. `test_api.py` is an AST guard: it fails on any Home Assistant or package import in `api.py`. `test_user_agent.py` checks both outbound call sites, the coordinator and the config flow's trial search, and `test_status_parity.py` holds the Python status normaliser and the card's to the same buckets. The harness traps that cost an afternoon:
 
 - The autouse `no_deprecated_ha_api` fixture fails any test that trips Home Assistant's deprecation channel, in both of HA's message shapes. A test that exercises a deprecated API on purpose takes `@pytest.mark.allow_deprecated_ha_api`; don't weaken the fixture.
 - Unknown markers fail the run (`strict_markers`), a hung fixture fails after 15 s, and a `DeprecationWarning` reached through our own code is an error (`pytest.ini` says which libraries are exempt and how to add one).
@@ -164,8 +165,8 @@ npx vp test run --coverage --coverage.provider=v8 --coverage.reporter=text \
 
 | Package | Pin | Why |
 |---|---|---|
-| `ruff`, `mypy` | exact, `requirements_test.txt` | CI runs nightly; a floating linter turns the build red with no code change. The `rev:` in `.pre-commit-config.yaml` must match; check both tools when bumping either. |
-| `pytest-homeassistant-custom-component` | `>=` floor with a `<` cap | it tracks HA core; pinning it would freeze the HA version tested against |
+| `ruff`, `mypy` | exact, `requirements_test.txt` | CI runs nightly; a floating linter turns the build red with no code change. The ruff `rev:` in `.pre-commit-config.yaml` must match; the mypy hook runs `.venv/bin/mypy`, so it follows the pin by itself. |
+| `pytest-homeassistant` | `>=` floor, no cap | one release per Home Assistant version; a pin or a cap would freeze the version tested against |
 | `vite-plus` | exact, `package.json` | it decides what the committed bundle looks like; the `vite` override names the core it depends on |
 | `happy-dom` | exact | it decides what the DOM suites see; the siblings keep one version |
 | `lit` | exact | it is inlined into the bundle, so a bump changes the committed file; bumping it on purpose keeps the bundle diff explainable |

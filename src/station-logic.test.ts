@@ -277,6 +277,15 @@ describe("statusLevel", () => {
     expect(statusLevel(true, true, [broken, broken])).toBe("inactive");
   });
 
+  it("is unknown, not busy, when no point reports a usable status", () => {
+    // Red would claim that every point is taken.
+    const unknown = point({ status: "UNKNOWN" });
+    expect(statusLevel(true, true, [unknown, unknown])).toBe("unknown");
+    expect(statusLevel(true, true, [point({ status: "PLANNED" })])).toBe("unknown");
+    expect(statusLevel(true, true, [unknown, broken])).toBe("inactive");
+    expect(statusLevel(true, true, [unknown, busy])).toBe("busy");
+  });
+
   it("stays busy when the station is a mix of in-use and broken", () => {
     expect(statusLevel(true, true, [busy, broken])).toBe("busy");
   });
@@ -499,9 +508,8 @@ describe("hasUsableSpot with a plug and power filter", () => {
   const now = viennaDate("2026-09-23T10:00:00Z");
 
   it("needs the free point itself to fit, not just any point on the station", () => {
-    // Shaped like "Wieselburg, EKZ": the free points are the slow ones,
-    // the fast Type 2 points are charging.
-    const ekz = station({
+    // The free points are the slow ones, the fast Type 2 points are charging.
+    const mixed = station({
       points: [
         plugPoint("SCHUKO", 3),
         plugPoint("T2", 22, "CHARGING"),
@@ -509,11 +517,11 @@ describe("hasUsableSpot with a plug and power filter", () => {
         plugPoint("T2", 11, "CHARGING"),
       ],
     });
-    expect(hasUsableSpot(ekz, now, VIENNA)).toBe(true);
-    expect(hasUsableSpot(ekz, now, VIENNA, { connector_types: ["Type 2"], min_kw: 11 })).toBe(
+    expect(hasUsableSpot(mixed, now, VIENNA)).toBe(true);
+    expect(hasUsableSpot(mixed, now, VIENNA, { connector_types: ["Type 2"], min_kw: 11 })).toBe(
       false,
     );
-    expect(hasUsableSpot(ekz, now, VIENNA, { connector_types: ["Type 2"] })).toBe(true);
+    expect(hasUsableSpot(mixed, now, VIENNA, { connector_types: ["Type 2"] })).toBe(true);
   });
 });
 

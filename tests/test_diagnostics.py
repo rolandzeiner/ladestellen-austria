@@ -6,7 +6,7 @@ import json
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.ladestellen_austria.const import (
@@ -33,8 +33,8 @@ DATA_WITH_SECRETS: dict[str, object] = {
 
 
 async def test_diagnostics_redacts_credentials(hass: HomeAssistant) -> None:
-    """Every credential / location field is redacted, and no raw secret
-    string appears anywhere in the JSON-serialized output."""
+    """The credentials are redacted, and no raw secret string appears
+    anywhere in the JSON-serialized output."""
     entry = MockConfigEntry(
         domain=DOMAIN, data=DATA_WITH_SECRETS, options={}, title="Test"
     )
@@ -113,6 +113,8 @@ async def test_diagnostics_handles_no_coordinator_data(
     ):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+
+    entry.runtime_data.data = None
 
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["coordinator"]["station_count"] == 0

@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.binary_sensor import (
     HasFreeSlotBinarySensor,
@@ -72,11 +72,9 @@ def test_is_on_false_when_no_points_available(hass: HomeAssistant) -> None:
     assert sensor.extra_state_attributes["free_slot_count"] == 0
 
 
-def test_is_on_normalizes_underscores(hass: HomeAssistant) -> None:
-    """API may return AVAILABLE / OUT_OF_ORDER — both normalisations
-    must match the AVAILABLE check (no false negatives on hyphenation
-    drift in the upstream payload)."""
-    sensor = _build_binary_sensor(hass, {"stations": _stations_with("AVAILABLE")})
+def test_is_on_normalizes_the_status(hass: HomeAssistant) -> None:
+    """The status goes through `normalize_status`, so its case doesn't matter."""
+    sensor = _build_binary_sensor(hass, {"stations": _stations_with("Available")})
     assert sensor.is_on is True
 
 

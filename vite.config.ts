@@ -9,6 +9,8 @@
 // source as Vitest compiles it, not the built bundle.
 import { defineConfig } from "vite-plus";
 
+import stripCssComments from "./scripts/strip-css-comments.mjs";
+
 // MUST be a legal comment — `/*! ... */` — not `//`. The minifier strips
 // ordinary comments including a `//` banner, silently. `comments: { legal:
 // true }` below is the other half of the same requirement.
@@ -17,9 +19,12 @@ const banner =
 
 // Dev vs prod comes from Vite's mode, not from a watch env var: `npm run dev`
 // passes `--mode development`, a plain `vp build` is production.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const dev = mode === "development";
   return {
+    // Lit css templates are string data to the minifier, so their comments
+    // and indentation would ship. Production builds only.
+    plugins: [command === "build" && !dev && stripCssComments()].filter(Boolean),
     build: {
       // Library mode: one ES module, no index.html, no hashed file name.
       lib: {
@@ -92,7 +97,7 @@ export default defineConfig(({ mode }) => {
         "typescript/no-unnecessary-type-assertion": "error",
         "eslint/no-shadow": "error",
         "unicorn/no-array-sort": "error",
-        // Test hygiene, from the vitest plugin enabled below: a committed
+        // Test hygiene, from the vitest plugin enabled above: a committed
         // .only or .skip quietly drops tests, a test without an assertion
         // passes whatever the code does, and a duplicate title makes a
         // failure ambiguous to read.

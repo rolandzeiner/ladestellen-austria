@@ -82,7 +82,7 @@ def _build_schema(
     include_location: bool = True,
     include_dynamic: bool = False,
 ) -> vol.Schema:
-    """Build the user/reconfigure/options schema."""
+    """Build the user/reconfigure schema."""
     fields: dict[Any, Any] = {}
     if include_name:
         fields[
@@ -243,7 +243,7 @@ def _build_entry_data(cleaned: dict[str, Any]) -> dict[str, Any]:
 def _compute_unique_id(cleaned: dict[str, Any]) -> str:
     """Stable unique_id formula.
 
-    Static mode — FROZEN from v0.2.0 onward: `{domain}:{lat_round3}:{lng_round3}`.
+    Static mode — FROZEN: `{domain}:{lat_round3}:{lng_round3}`.
     Combining domain + coarse coords lets the same API key serve multiple
     regional entries without collision. Three decimals of lat/lng is ~110 m
     precision — fine-grained enough that a second entry at a truly different
@@ -287,11 +287,31 @@ async def _test_api_connection(
     return None
 
 
+@callback
+def _save_and_reload(hass: HomeAssistant, entry: ConfigEntry, **changes: Any) -> None:
+    """Write the entry and have it reloaded exactly once.
+
+    The update listener from __init__.py reloads after a write, so a reload
+    from here next to it would be a second one. It stays quiet in two cases,
+    and the flow would then say "successful" while the entry stays dead:
+
+    - The setup had failed: the listener exists only after a successful one.
+      Look for it before the write, whose reload removes it.
+    - Nothing changed. Home Assistant stops polling once E-Control refuses
+      the key, so confirming the stored key has to start it again.
+    """
+    has_listener = bool(entry.update_listeners)
+    changed = hass.config_entries.async_update_entry(entry, **changes)
+    if not (has_listener and changed):
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
 class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Ladestellen Austria."""
 
-    # Bump VERSION + add async_migrate_entry when entry.data shape changes
-    # in a non-additive way (renames, removals, type changes). MINOR_VERSION
+    # Bump VERSION and add the migration to async_migrate_entry (__init__.py)
+    # when the shape of entry.data changes in a non-additive way (renames,
+    # removals, type changes). MINOR_VERSION
     # tracks additive-only changes (new optional keys) so HA can distinguish
     # "needs migration" from "newer client wrote a key I'll just ignore".
     # Tracks the config-entry schema, NOT the integration release version.
@@ -357,6 +377,13 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"registration_url": REGISTRATION_URL},
         )
 
+    def _save_and_abort(self, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
+        """Write the entry, have it reloaded once, and end the flow."""
+        _save_and_reload(self.hass, entry, **changes)
+        # Nothing is left to write here; this picks the abort reason that
+        # belongs to the flow's source.
+        return self.async_update_and_abort(entry)
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -397,7 +424,7 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                     # truth. The options flow stores the interval in
                     # entry.options, and every reader merges options over
                     # data, so a copy left there would outrank this write.
-                    return self.async_update_and_abort(
+                    return self._save_and_abort(
                         entry,
                         data=_build_entry_data(cleaned),
                         unique_id=new_unique_id,
@@ -460,7 +487,7 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
                     new_unique_id = _compute_unique_id(data)
                     if self._held_by_another_entry(entry, new_unique_id):
                         return self.async_abort(reason="already_configured")
-                    return self.async_update_and_abort(
+                    return self._save_and_abort(
                         entry, data=data, unique_id=new_unique_id
                     )
 
@@ -490,13 +517,13 @@ class LadestellenAustriaOptionsFlow(OptionsFlow):
         """Edit settings without a connection probe."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_SCAN_INTERVAL: int(
-                        user_input.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-                    ),
-                }
-            )
+            options = {
+                CONF_SCAN_INTERVAL: int(
+                    user_input.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                ),
+            }
+            _save_and_reload(self.hass, self.config_entry, options=options)
+            return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

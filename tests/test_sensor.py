@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.const import DOMAIN
 from custom_components.ladestellen_austria.sensor import NearestStationSensor
@@ -87,7 +87,7 @@ def test_native_value_none_when_distance_missing(hass: HomeAssistant) -> None:
 
 
 def test_native_value_none_when_distance_not_castable(hass: HomeAssistant) -> None:
-    """Non-numeric distance (e.g. 'NaN'-string) is treated as unknown."""
+    """A distance that is no number is treated as unknown."""
     sensor = _build_sensor(
         hass,
         {

@@ -40,6 +40,7 @@ import { CARD_VERSION, DOMAIN } from "./const";
 import { versionBanner } from "./version-banner";
 import { parkingLotStyles } from "./styles";
 import {
+  STATION_TIME_ZONE,
   hasPointFilters,
   mapsDeeplink,
   pickParkingStation,
@@ -64,6 +65,10 @@ import {
 
 import "./parking-editor";
 
+// A new card follows the nearest station. Without that it would ask for a
+// station first, and the card picker's preview would show only the question.
+const NEW_CARD = { auto_nearest: true };
+
 window.customCards = window.customCards ?? [];
 window.customCards.push({
   type: "ladestellen-austria-parking-card",
@@ -71,7 +76,7 @@ window.customCards.push({
   description: "Single station, points rendered as parking slots viewed from above.",
   preview: true,
   documentationURL: "https://github.com/rolandzeiner/ladestellen-austria",
-  getEntitySuggestion: entitySuggestionFor("custom:ladestellen-austria-parking-card"),
+  getEntitySuggestion: entitySuggestionFor("custom:ladestellen-austria-parking-card", NEW_CARD),
 });
 
 @customElement("ladestellen-austria-parking-card")
@@ -80,8 +85,8 @@ export class LadestellenAustriaParkingCard extends LitElement {
     return document.createElement("ladestellen-austria-parking-card-editor");
   }
 
-  public static getStubConfig(_hass: HomeAssistant, entities: string[]): Record<string, unknown> {
-    return { entity: findStubEntity(entities), station_id: "" };
+  public static getStubConfig(hass: HomeAssistant, unused: string[]): Record<string, unknown> {
+    return { entity: findStubEntity(hass, unused), ...NEW_CARD };
   }
 
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -109,9 +114,7 @@ export class LadestellenAustriaParkingCard extends LitElement {
     if (config.station_id !== undefined && typeof config.station_id !== "string") {
       throw new Error(localize("common.invalid_station_id"));
     }
-    // Spread defaults first so reads can be plain (no `?? true` /
-    // `!== false` scattered through render). Mirrors the list card's
-    // setConfig policy — both cards now share one shape.
+    // Defaults first, then the user's config.
     this.config = {
       auto_nearest: false,
       only_available: false,
@@ -147,7 +150,7 @@ export class LadestellenAustriaParkingCard extends LitElement {
     // In units of 50 px. Measured in a 400 px column, about masonry's
     // width, which fits three slots per row: 57 px of padding and footer,
     // 52 px of header, 120 px per row of slots. Before the station
-    // resolves there are no slots, which gives 3.
+    // resolves there are no slots, which gives 3 (2 without the header).
     const entity = this.config.entity ? this.hass?.states[this.config.entity] : undefined;
     const stations = (entity?.attributes["stations"] ?? []) as Station[];
     const { station } = this._pick(stations);
@@ -172,12 +175,7 @@ export class LadestellenAustriaParkingCard extends LitElement {
 
   /** The station to show: the picked one, or the nearest fitting (usable) one; see pickParkingStation. */
   private _pick(stations: Station[]): ParkingPick {
-    return pickParkingStation(
-      stations,
-      this.config,
-      new Date(),
-      this.hass?.config?.time_zone ?? "Europe/Vienna",
-    );
+    return pickParkingStation(stations, this.config, new Date(), STATION_TIME_ZONE);
   }
 
   private get _fixedHeight(): boolean {
@@ -190,7 +188,7 @@ export class LadestellenAustriaParkingCard extends LitElement {
   }
 
   // The portfolio's version banner (src/version-banner.ts), first in every
-  // ha-card but the loading state.
+  // ha-card; empty until hass is set.
   private _versionBanner(): TemplateResult | typeof nothing {
     return versionBanner(this.hass, {
       domain: DOMAIN,
@@ -201,14 +199,10 @@ export class LadestellenAustriaParkingCard extends LitElement {
   }
 
   /**
-   * The chrome every render branch shares: the version banner, then
-   * `ha-card > card-content > .wrap` with the three appearance
-   * data-attributes.
-   *
-   * All four branches used to carry their own copy of this, which is
-   * where twelve of render()'s decision points came from — three `??`
-   * defaults per copy. Optional-chaining `config` covers the
-   * before-setConfig branch and is harmless in the other three.
+   * The chrome every render branch shares: ha-card with the version
+   * banner, then `.card-content > .wrap` with the three appearance
+   * data-attributes. `config` is optional-chained for the render before
+   * setConfig.
    */
   private _renderShell(
     body: unknown,
@@ -244,8 +238,8 @@ export class LadestellenAustriaParkingCard extends LitElement {
    * station has coordinates.
    *
    * The counter is a status region that reads as one sentence ("1 of 8
-   * charging points available"); a live region on the bare figure would
-   * announce only "1" when a spot comes free.
+   * free"); a live region on the bare figure would announce only "1" when
+   * a spot comes free.
    */
   private _renderHeader(
     title: string,
@@ -310,9 +304,8 @@ export class LadestellenAustriaParkingCard extends LitElement {
   }
 
   /**
-   * Header for the resolved-station branch. Owns the header's config
-   * decisions (hide_header, custom title, show_free_count, auto_nearest)
-   * so render() carries none of them.
+   * Header for the resolved-station branch. Owns that branch's header
+   * decisions (hide_header, custom title, show_free_count, auto_nearest).
    */
   private _stationHeader(
     station: Station,
@@ -559,12 +552,6 @@ export class LadestellenAustriaParkingCard extends LitElement {
     }
     return palette[h % palette.length] ?? "#1f2937";
   }
-
-  // Top-down car SVG lives in src/car-svg.ts; the wrapper here just
-  // pipes the per-slot colour through `--slot-car-color` so the SVG
-  // stays static.
-
-  // Footer rendering lives in shared-render.ts; both cards share it.
 
   static override styles: CSSResultGroup = parkingLotStyles;
 }

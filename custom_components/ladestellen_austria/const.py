@@ -13,7 +13,7 @@ DOMAIN: Final = "ladestellen_austria"
 # Single source of truth for the integration version: manifest.json. Reading
 # it here at import keeps INTEGRATION_VERSION, the User-Agent string, and the
 # Lovelace cache-buster in lockstep with the file HA itself reads at install
-# time. Bumping the release is now one edit instead of three.
+# time. The card's own copy is CARD_VERSION in src/const.ts.
 INTEGRATION_VERSION: Final = json.loads(
     (Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")
 )["version"]

@@ -12,7 +12,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.const import (
     CONF_DYNAMIC_ENTITY,
@@ -192,7 +192,7 @@ async def test_consecutive_failures_apply_exponential_backoff(
     First failure stays at the user-configured cadence; from the second
     onwards interval doubles and is capped at BACKOFF_CAP_SECONDS. A
     success resets back to normal. Without this gate, an extended
-    /search outage would burn 60 retries/h at the 10-min default.
+    /search outage would burn 6 retries/h at the 10-min default.
     """
     from custom_components.ladestellen_austria.const import BACKOFF_CAP_SECONDS
 
@@ -329,6 +329,21 @@ async def test_update_sorts_and_truncates_to_max_results(
     assert distances == sorted(distances)
     assert data["nearest"]["distance"] == min(s["distance"] for s in payload)
     assert data["live_status_available"] is True
+
+
+async def test_a_station_at_no_distance_is_the_nearest(hass: HomeAssistant) -> None:
+    """A distance of 0 comes first; a station without one comes last."""
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coordinator = LadestellenAustriaCoordinator(hass, entry)
+    payload = [
+        {"label": "unknown"},
+        {"label": "near", "distance": 0.4},
+        {"label": "here", "distance": 0},
+    ]
+    _attach_session(coordinator, _json_resp(payload))
+    data = await coordinator._async_update_data()
+    assert [s["label"] for s in data["stations"]] == ["here", "near", "unknown"]
 
 
 async def test_update_handles_empty_payload(hass: HomeAssistant) -> None:

@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.const import (
     CONF_DYNAMIC_ENTITY,
@@ -112,18 +112,11 @@ async def test_setup_uses_no_deprecated_ha_api(
 ) -> None:
     """HA reports deprecated API use to the logger, not via warnings.
 
-    `frame.report_usage` logs through `_LOGGER.warning`
-    (homeassistant/helpers/frame.py:393) and never calls `warnings.warn`,
-    so pytest.ini's `error::DeprecationWarning` cannot see it.
-
-    Superseded as a *net* on 2026-08-29 by the `no_deprecated_ha_api`
-    autouse fixture in conftest.py, which makes this assertion after every
-    test and matches both of HA's message shapes — where this one sees only
-    "Detected that custom integration ...", the lenient tier that misses any
-    deprecated call made from a test file. Kept deliberately: it exercises a
-    full entry setup, and a named test states the intent where an autouse
-    fixture is easy to miss. The fixture is the real coverage; this is a
-    readable anchor for it.
+    `frame.report_usage` (homeassistant/helpers/frame.py) never calls
+    `warnings.warn`, so pytest.ini's `error::DeprecationWarning` cannot see
+    it. The `no_deprecated_ha_api` autouse fixture checks this after every
+    test and for both of HA's message shapes; this named test covers a full
+    entry setup.
     """
     caplog.set_level(logging.WARNING)
     entry = _entry(hass)

@@ -16,6 +16,12 @@ import type {
   Station,
 } from "./types";
 
+/**
+ * E-Control's stations are all in Austria, so their opening hours are
+ * Austrian time, whatever zone Home Assistant or the viewer is in.
+ */
+export const STATION_TIME_ZONE = "Europe/Vienna";
+
 export type StatusLevel = "ok" | "partial" | "busy" | "inactive" | "unknown";
 
 /** Opening-hours payload weekday names (`fromWeekday` / `toWeekday`). */
@@ -184,11 +190,11 @@ export function statusLevel(
     else if (isWarnStatus(s)) warn++;
   }
   if (avail === 0) {
-    // Distinguish "nobody free because the whole station is broken" from
-    // "nobody free because everyone's charging". The former reads inactive
-    // (grey) — the station isn't actionable. The latter stays busy (red).
-    if (busy === 0 && warn > 0) return "inactive";
-    return "busy";
+    // "Nobody free because everyone's charging" is busy (red). With nobody
+    // charging, a broken station reads inactive (grey), and one whose points
+    // report no usable status reads unknown rather than full.
+    if (busy > 0) return "busy";
+    return warn > 0 ? "inactive" : "unknown";
   }
   if (avail < total) return "partial";
   return "ok";

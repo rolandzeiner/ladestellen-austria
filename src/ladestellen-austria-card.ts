@@ -18,7 +18,6 @@ import {
 import { customElement, property, state } from "lit/decorators.js";
 
 import {
-  fireEvent,
   type HassEntity,
   type HomeAssistant,
   type LovelaceCardEditor,
@@ -40,6 +39,7 @@ import { CARD_VERSION, DOMAIN } from "./const";
 import { versionBanner } from "./version-banner";
 import { cardStyles } from "./styles";
 import {
+  STATION_TIME_ZONE,
   filterStations,
   isOpenNow,
   mapsDeeplink,
@@ -102,8 +102,8 @@ export class LadestellenAustriaCard extends LitElement {
     return document.createElement("ladestellen-austria-card-editor");
   }
 
-  public static getStubConfig(_hass: HomeAssistant, entities: string[]): Record<string, unknown> {
-    return { entity: findStubEntity(entities) };
+  public static getStubConfig(hass: HomeAssistant, unused: string[]): Record<string, unknown> {
+    return { entity: findStubEntity(hass, unused) };
   }
 
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -121,9 +121,8 @@ export class LadestellenAustriaCard extends LitElement {
     if (!config || typeof config !== "object") {
       throw new Error(localize("common.invalid_configuration"));
     }
-    // Shape validation — raise a real HA error card with a localized
-    // message when YAML users forget required fields, instead of a
-    // silent empty-state.
+    // Reject a non-string entity with a localized HA error card; a missing
+    // one renders the pick-a-sensor prompt.
     if (config.entity !== undefined && typeof config.entity !== "string") {
       throw new Error(localize("common.invalid_entity"));
     }
@@ -147,9 +146,7 @@ export class LadestellenAustriaCard extends LitElement {
   }
 
   protected override shouldUpdate(changedProps: PropertyValues): boolean {
-    // Lit calls shouldUpdate before the first render only after a
-    // property change; HA's Lovelace pipeline always invokes setConfig
-    // synchronously before mounting, so this.config is non-null here.
+    // HA calls setConfig before mounting, so this.config is non-null here.
     // Lit reflects attributes inside update(), so returning false here in
     // the cycle that changes layout leaves the attribute stale and the
     // grid-cell selectors in styles.ts never match.
@@ -248,14 +245,19 @@ export class LadestellenAustriaCard extends LitElement {
       pinnedLiveStationIds,
       dynamicMode,
       dynamicEntity,
-      filteredCount: filtered.length,
+      // Pinned stations show whatever the filters say, so they count too.
+      filteredCount: filtered.length + pinnedLiveStationIds.size,
       totalCount: allStations.length,
       // Hero always uses allStations[0]: the integration emits `stations`
       // sorted by distance, so this is the nearest charger regardless of
       // filters, sort mode or pins, and it doesn't flip when the user
       // changes any of them.
       nearestByDistance: allStations[0],
-      farthestShown: visibleLive[visibleLive.length - 1],
+      // Not simply the last row: pins and sort_by_power break the order.
+      farthestShown: visibleLive.reduce<Station | undefined>(
+        (far, s) => ((s.distance ?? 0) > (far?.distance ?? -1) ? s : far),
+        undefined,
+      ),
     };
   }
 
@@ -344,8 +346,8 @@ export class LadestellenAustriaCard extends LitElement {
 
     // An unavailable sensor carries no stations, so the hero and the list
     // would both claim "No stations match the current filters" and every
-    // pin would turn into a "not in range" row with an unpin button, which
-    // invites unpinning mid-outage. Show the notice in place of both.
+    // pin would turn into a "not in range" row. Show the notice in place of
+    // both.
     if (stateObj.state === "unavailable") {
       return html`
         <ha-card class=${this._fixedHeight ? "fixed-height" : ""}>
@@ -395,8 +397,8 @@ export class LadestellenAustriaCard extends LitElement {
     // Both sort modes get a free > busy tier between the primary sort
     // value and distance. With DATEX II live data this is meaningful —
     // inside a tied primary bucket, actionable stations beat fully-busy
-    // ones. Without live data every station reads AVAILABLE so the tier
-    // silently no-ops.
+    // ones. Without live data no station counts as free, so the tier has
+    // no effect.
     //
     // sort_by_power=true: kW desc → free > busy → distance asc
     // sort_by_power=false: distance asc → free > busy → (stable)
@@ -454,20 +456,8 @@ export class LadestellenAustriaCard extends LitElement {
     return out;
   }
 
-  private _unpinStation(id: string): void {
-    const current = this.config.pinned_station_ids ?? [];
-    const next = current.filter((x) => x !== id);
-    const newConfig: LadestellenAustriaCardConfig = {
-      ...this.config,
-      pinned_station_ids: next,
-    };
-    // Notify Lovelace of the config change. When the dashboard is in
-    // edit mode (or storage-mode in general) this persists. In YAML-
-    // mode dashboards the event is a no-op — users who want this action
-    // to stick should use the card editor instead.
-    fireEvent(this, "config-changed", { config: newConfig });
-  }
-
+  // No button to unpin here: Home Assistant takes a config change from the
+  // card's editor only, and the editor lists these pins for removal.
   private _renderOrphanPin(id: string): TemplateResult {
     return html`
       <li class="station is-orphan" role="listitem">
@@ -485,30 +475,13 @@ export class LadestellenAustriaCard extends LitElement {
             </div>
             <div class="orphan-id">${id}</div>
           </div>
-          <div class="station-actions">
-            <ha-icon-button
-              .label=${localize("card.unpin")}
-              @click=${(ev: Event) => {
-                ev.stopPropagation();
-                this._unpinStation(id);
-              }}
-            >
-              <ha-icon icon="mdi:close"></ha-icon>
-            </ha-icon-button>
-          </div>
         </div>
       </li>
     `;
   }
 
   private _filterStations(stations: Station[]): Station[] {
-    // `now` and `tz` are built once per sweep; see filterStations.
-    return filterStations(
-      stations,
-      this.config,
-      new Date(),
-      this.hass?.config?.time_zone ?? "Europe/Vienna",
-    );
+    return filterStations(stations, this.config, new Date(), STATION_TIME_ZONE);
   }
 
   private _renderHero(
@@ -613,8 +586,8 @@ export class LadestellenAustriaCard extends LitElement {
     const maxKw = stationMaxKw(station);
     const connectorTokens = Array.from(stationConnectorTokens(station));
     // Cap inline connector chips at 3, roll the rest into a "+N" chip so
-    // wide rows stay scannable. The full list still appears in the
-    // expanded detail via the original points[] data.
+    // wide rows stay scannable. The expanded detail shows the connector
+    // per charging point.
     const visibleConnectors = connectorTokens.slice(0, 3);
     const extraConnectors = connectorTokens.length - visibleConnectors.length;
     const priceText = this._priceText(points);
@@ -623,8 +596,7 @@ export class LadestellenAustriaCard extends LitElement {
     const totalPoints = points.length;
     const availPoints = points.filter((p) => normStatus(p.status) === "AVAILABLE").length;
     const stationActive = station.stationStatus === "ACTIVE";
-    const tz = this.hass?.config?.time_zone ?? "Europe/Vienna";
-    const openNow = isOpenNow(station.openingHours, new Date(), tz);
+    const openNow = isOpenNow(station.openingHours, new Date(), STATION_TIME_ZONE);
     const level = statusLevel(liveAvailable, stationActive, points, openNow);
 
     const expanded = this._expanded.has(station.stationId);
@@ -900,9 +872,9 @@ export class LadestellenAustriaCard extends LitElement {
       : nothing;
     // Special-state slots swap their kW + connector for a status icon —
     // the electrical spec isn't actionable when the point is out of order,
-    // out of stock, planned, removed, or unknown. Optional bgTint
-    // upgrades the slot's tint (info / error) for PLANNED / REMOVED even
-    // though they share the "warn" bucket.
+    // out of stock, planned, removed, or unknown. Optional bgTint gives
+    // PLANNED / REMOVED a tint (info / error) that their "empty" bucket
+    // doesn't have.
     if (overlay) {
       const slotClass = overlay.bgTint ? `rack-slot slot-tint-${overlay.bgTint}` : "rack-slot";
       return html`
@@ -967,10 +939,8 @@ export class LadestellenAustriaCard extends LitElement {
         `${formatCent(blockCent)} ${localize("card.blocking_fee_label").replaceAll("{from}", String(blockFrom))}`,
       );
     }
-    // `\n` collapses to a single space in HTML `title=` attributes, which
-    // produced run-on tooltips. Use a visible separator so the hover
-    // string reads cleanly across browsers; assistive tech goes through
-    // _pointAriaLabel which is composed independently.
+    // A visible separator, so the tooltip reads the same in every browser;
+    // assistive tech goes through _pointAriaLabel, composed independently.
     return lines.join(" · ");
   }
 
