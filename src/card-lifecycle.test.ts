@@ -7,8 +7,8 @@
 //
 //  - shouldUpdateForEntityState returns TRUE on a missing previous hass
 //    (conservative: render rather than risk a stale card)
-//  - ... and TRUE when only hass.language, the light or dark theme or the
-//    time zone changed: none of them touches a state object
+//  - ... and TRUE when only the language or the light or dark theme
+//    changed: neither touches a state object
 //
 // No DOM needed — the helpers take plain objects — so this runs in
 // vitest's default node environment.
@@ -34,27 +34,35 @@ function hassWith(states: Record<string, unknown>): HomeAssistant {
 }
 
 describe("findStubEntity", () => {
-  it("finds the integration's sensor", () => {
-    expect(findStubEntity(["light.kitchen", "sensor.ladestellen_austria"])).toBe(
-      "sensor.ladestellen_austria",
-    );
+  const OURS = { platform: "ladestellen_austria" };
+  const hassKnowing = (entities: HomeAssistant["entities"]) =>
+    ({ states: {}, entities }) as unknown as HomeAssistant;
+
+  it("finds the integration's sensor by the registry, whatever it is called", () => {
+    // The id follows the name the user gave the entry.
+    const hass = hassKnowing({
+      "sensor.ladestelle_garage_power": { platform: "shelly" },
+      "binary_sensor.home_free": OURS,
+      "sensor.home_nearest_station": OURS,
+    });
+    expect(findStubEntity(hass, Object.keys(hass.entities!))).toBe("sensor.home_nearest_station");
   });
 
-  it("requires both the sensor domain and the name fragment", () => {
-    expect(findStubEntity(["binary_sensor.ladestelle_x"])).toBe("");
-    expect(findStubEntity(["sensor.fuel_prices"])).toBe("");
+  it("prefers a sensor the dashboard does not show yet", () => {
+    const hass = hassKnowing({ "sensor.a": OURS, "sensor.b": OURS });
+    expect(findStubEntity(hass, ["sensor.b"])).toBe("sensor.b");
+  });
+
+  it("offers a sensor again when every one is already shown", () => {
+    // The parking card added next to the list card.
+    expect(findStubEntity(hassKnowing({ "sensor.a": OURS }), ["light.kitchen"])).toBe("sensor.a");
   });
 
   it("returns an empty string rather than undefined when nothing matches", () => {
     // getStubConfig puts this straight into a config object; undefined
     // would serialise into the YAML as a missing key.
-    expect(findStubEntity([])).toBe("");
-  });
-
-  it("takes the first match when several qualify", () => {
-    expect(findStubEntity(["sensor.ladestellen_a", "sensor.ladestellen_b"])).toBe(
-      "sensor.ladestellen_a",
-    );
+    expect(findStubEntity(hassKnowing({ "sensor.x": { platform: "met" } }), ["sensor.x"])).toBe("");
+    expect(findStubEntity(undefined, [])).toBe("");
   });
 });
 
@@ -136,15 +144,6 @@ describe("shouldUpdateForEntityState", () => {
       shouldUpdateForEntityState(props, { ...prev, themes: { darkMode: false } }, entity),
     ).toBe(false);
   });
-
-  it("updates when only the time zone changed", () => {
-    // "Open now" is judged in HA's zone.
-    const prev = { ...hassWith({ [entity]: stateA }), config: { time_zone: "Europe/Vienna" } };
-    const props = new Map<string, unknown>([["hass", prev]]);
-    expect(
-      shouldUpdateForEntityState(props, { ...prev, config: { time_zone: "Asia/Tokyo" } }, entity),
-    ).toBe(true);
-  });
 });
 
 describe("entitySuggestionFor", () => {
@@ -178,12 +177,15 @@ describe("entitySuggestionFor", () => {
     expect(suggest(registry("ladestellen_austria"), "sensor.absent")).toBeNull();
   });
 
-  it("carries the card type it was built for", () => {
-    const parking = entitySuggestionFor("custom:ladestellen-austria-parking-card");
+  it("carries the card type it was built for and what a new card starts with", () => {
+    const parking = entitySuggestionFor("custom:ladestellen-austria-parking-card", {
+      auto_nearest: true,
+    });
     expect(parking(registry("ladestellen_austria"), "sensor.x")).toEqual({
       config: {
         type: "custom:ladestellen-austria-parking-card",
         entity: "sensor.x",
+        auto_nearest: true,
       },
     });
   });

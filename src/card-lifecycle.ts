@@ -34,7 +34,7 @@ export function syncCardLanguage(
  *
  * Returns true (update) when there is no previous hass, no configured
  * entity, or something else the cards read off hass changed (the UI
- * language, light or dark theme, the time zone) — conservative on purpose.
+ * language, light or dark theme) — conservative on purpose.
  */
 export function shouldUpdateForEntityState(
   changedProps: PropertyValues,
@@ -49,43 +49,43 @@ export function shouldUpdateForEntityState(
   // Nor does a switch between a light and a dark theme, which picks the
   // footer logo's silhouette when logo_adapt_to_theme is on.
   if (prev.themes?.darkMode !== hass.themes?.darkMode) return true;
-  // Opening hours are judged in HA's time zone.
-  if (prev.config?.time_zone !== hass.config?.time_zone) return true;
   return prev.states[entity] !== hass.states[entity];
 }
 
+/** Whether the entity registry knows this entity as one of our sensors. */
+function isOwnSensor(hass: HomeAssistant | undefined, entityId: string): boolean {
+  return entityId.startsWith("sensor.") && hass?.entities?.[entityId]?.platform === DOMAIN;
+}
+
 /**
- * Pick a sensible default entity for a card's `getStubConfig`. Both
- * cards look for the same thing, and the `"ladestelle"` substring is a
- * magic value that must not drift between them.
+ * The sensor a new card starts with (`getStubConfig`); "" without one.
+ *
+ * HA passes the entities no card on this dashboard shows yet. One of those
+ * is preferred, but when all of them are shown any other will do: the
+ * second card on a dashboard often shows the same sensor as the first.
  */
-export function findStubEntity(entities: string[]): string {
-  return entities.find((e) => e.startsWith("sensor.") && e.includes("ladestelle")) ?? "";
+export function findStubEntity(hass: HomeAssistant | undefined, unused: string[]): string {
+  const own = Object.keys(hass?.entities ?? {}).filter((id) => isOwnSensor(hass, id));
+  return own.find((id) => unused.includes(id)) ?? own[0] ?? "";
 }
 
 /**
  * Build the `getEntitySuggestion` callback for a card's
- * `window.customCards` entry (HA 2026.6 entity-first picker).
- *
- * Suggest a card only for this integration's own sensor entities,
- * judged by the entity registry's `platform`. Built once here so the
- * `"ladestellen_austria"` platform string is not repeated per card — a
- * magic value that silently stops matching if the domain is renamed in
- * one place and not the other.
+ * `window.customCards` entry (HA 2026.6 entity-first picker). It suggests
+ * the card for this integration's own sensors only; `extra` is what else a
+ * new card of this type starts with.
  */
-export function entitySuggestionFor(cardType: `custom:${string}`): (
+export function entitySuggestionFor(
+  cardType: `custom:${string}`,
+  extra: Record<string, unknown> = {},
+): (
   hass: HomeAssistant,
   entityId: string,
 ) => {
   config: { type: string; entity: string };
 } | null {
-  return (hass: HomeAssistant, entityId: string) => {
-    if (!entityId.startsWith("sensor.")) return null;
-    if (hass?.entities?.[entityId]?.platform !== DOMAIN) {
-      return null;
-    }
-    return { config: { type: cardType, entity: entityId } };
-  };
+  return (hass: HomeAssistant, entityId: string) =>
+    isOwnSensor(hass, entityId) ? { config: { type: cardType, entity: entityId, ...extra } } : null;
 }
 
 /**

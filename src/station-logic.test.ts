@@ -277,6 +277,15 @@ describe("statusLevel", () => {
     expect(statusLevel(true, true, [broken, broken])).toBe("inactive");
   });
 
+  it("is unknown, not busy, when no point reports a usable status", () => {
+    // Red would claim that every point is taken.
+    const unknown = point({ status: "UNKNOWN" });
+    expect(statusLevel(true, true, [unknown, unknown])).toBe("unknown");
+    expect(statusLevel(true, true, [point({ status: "PLANNED" })])).toBe("unknown");
+    expect(statusLevel(true, true, [unknown, broken])).toBe("inactive");
+    expect(statusLevel(true, true, [unknown, busy])).toBe("busy");
+  });
+
   it("stays busy when the station is a mix of in-use and broken", () => {
     expect(statusLevel(true, true, [busy, broken])).toBe("busy");
   });

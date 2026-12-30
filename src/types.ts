@@ -24,9 +24,8 @@ export interface HassEntity {
 /** Minimal HA shape — only the fields this card touches. `themes.darkMode`
  *  drives the brand-logo silhouette flip; `callWS` powers the card-version
  *  probe; `language` is what `setLanguage()` pushes into the localize
- *  helper; `config.time_zone` is read for IANA-zone-correct opening-hours
- *  evaluation. Anything beyond these lives untyped and is read with a
- *  cast at the call site. */
+ *  helper. Anything beyond these lives untyped and is read with a cast at
+ *  the call site. */
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
   // Entity-registry slice. The 2026.6 entity-first card picker calls each
@@ -36,7 +35,6 @@ export interface HomeAssistant {
   entities?: Record<string, { platform?: string } & Record<string, unknown>>;
   language?: string;
   themes?: { darkMode?: boolean } & Record<string, unknown>;
-  config?: { time_zone?: string } & Record<string, unknown>;
   callWS?<T = unknown>(msg: { type: string; [key: string]: unknown }): Promise<T>;
 }
 
@@ -117,7 +115,7 @@ export interface LadestellenAustriaCardConfig extends LovelaceCardConfig {
   // Stations pinned to the top of the list. Ordered — first entry shows
   // first. Pinned stations override filters and bypass sort, but still
   // count toward max_stations. A pinned ID that's not in the /search
-  // response is rendered as an orphan placeholder with an unpin action.
+  // response is rendered as an orphan placeholder; the editor removes it.
   pinned_station_ids?: string[];
   // Hide the card header (icon-tile + title + filter chip cluster).
   // Defaults to false (header shown).

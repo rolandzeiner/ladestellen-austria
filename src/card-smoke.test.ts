@@ -105,7 +105,8 @@ function station(over: Partial<Station> = {}): Station {
 function hass(stations: Station[] = [station()]): HomeAssistant {
   return {
     language: "en",
-    config: { time_zone: "Europe/Vienna" },
+    // Not Austria on purpose: opening hours are Austrian time wherever HA is.
+    config: { time_zone: "America/New_York" },
     states: {
       "sensor.ladestellen_austria": {
         entity_id: "sensor.ladestellen_austria",
@@ -382,9 +383,9 @@ describe("missing sensor", () => {
   });
 });
 
-// An outage used to read as "No stations match the current filters", and
-// every pin turned into a "not in range" row offering to unpin it, so a dead
-// API looked like a broken setup and invited the user to undo their config.
+// An outage carries no stations. Read as an empty result it would say "No
+// stations match the current filters" and call every pin out of range, so a
+// dead API would look like a broken setup.
 describe("unreachable notice", () => {
   type Card = LitElement & { setConfig: (c: unknown) => void; hass: HomeAssistant };
 
@@ -404,10 +405,9 @@ describe("unreachable notice", () => {
     expect(el.shadowRoot?.textContent ?? "").not.toContain("No stations match");
   });
 
-  it("hides pinned stations instead of offering to unpin them", async () => {
+  it("hides pinned stations instead of calling them out of range", async () => {
     const el = await mountList(unavailableHass(), { pinned_station_ids: ["at-1", "at-2"] });
     expect(el.shadowRoot?.querySelector(".is-orphan")).toBeNull();
-    expect(el.shadowRoot?.querySelector("ha-icon-button")).toBeNull();
     expect(el.shadowRoot?.textContent ?? "").not.toContain("Pinned station not in range");
   });
 
@@ -651,14 +651,16 @@ describe("station ordering", () => {
     ];
   }
 
-  async function renderedOrder(config: Record<string, unknown>) {
-    const el = await mount<LitElement & { setConfig: (c: unknown) => void; hass: HomeAssistant }>(
+  const mountList = (config: Record<string, unknown>) =>
+    mount<LitElement & { setConfig: (c: unknown) => void; hass: HomeAssistant }>(
       "ladestellen-austria-card",
       (e) => {
         e.setConfig({ entity: "sensor.ladestellen_austria", ...config });
         e.hass = hass(stations());
       },
     );
+  async function renderedOrder(config: Record<string, unknown>) {
+    const el = await mountList(config);
     return [...(el.shadowRoot?.querySelectorAll(".station-name") ?? [])].map((n) =>
       n.textContent?.trim(),
     );
@@ -678,6 +680,31 @@ describe("station ordering", () => {
 
   it("floats a pinned station above the sort order", async () => {
     expect(await renderedOrder({ pinned_station_ids: ["far"] })).toEqual(["Far", "Near", "Mid"]);
+  });
+
+  it("keeps a row for a pin that is out of range, without a control that can't work", async () => {
+    // Home Assistant takes a config change from the editor only.
+    const el = await mountList({ pinned_station_ids: ["gone"] });
+    const row = el.shadowRoot!.querySelector(".is-orphan")!;
+    expect(row.textContent).toContain("Pinned station not in range");
+    expect(row.querySelector(".orphan-id")?.textContent).toBe("gone");
+    expect(row.querySelector("button, ha-icon-button")).toBeNull();
+  });
+
+  it("sums the list up right in any order, with pins and with filters", async () => {
+    const chips = async (config: Record<string, unknown>) =>
+      [...(await mountList(config)).shadowRoot!.querySelectorAll(".hero .chip")].map((c) =>
+        c.textContent?.trim(),
+      );
+    const all = await chips({});
+    expect(all[1]).toBe("3 stations");
+    // The farthest station is first here, and the pin hides nothing.
+    expect(await chips({ sort_by_power: true })).toEqual(all);
+    expect(await chips({ pinned_station_ids: ["far"] })).toEqual(all);
+    // A filter no station passes leaves the pin.
+    expect((await chips({ pinned_station_ids: ["far"], connector_types: ["CEE"] }))[1]).toBe(
+      "1 of 3 stations",
+    );
   });
 });
 
@@ -951,6 +978,22 @@ describe("ladestellen-austria-parking-card", () => {
     it("skips a full station with only_available", async () => {
       const el = await mountAuto({ only_available: true }, [fullStation, freeStation]);
       expect(text(el, ".title")).toBe("Frei");
+    });
+
+    it("judges the opening hours by Austrian time", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      // Wednesday noon in Vienna, 6 a.m. in the zone hass() reports.
+      vi.setSystemTime(new Date("2026-10-21T10:00:00Z"));
+      try {
+        const openingHours = [
+          { fromWeekday: "WEDNESDAY", fromTime: "08:00", toWeekday: "WEDNESDAY", toTime: "18:00" },
+        ];
+        const open = { ...freeStation, openingHours };
+        const el = await mountAuto({ only_available: true }, [open]);
+        expect(text(el, ".title")).toBe("Frei");
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("says so when no nearby station has a free space", async () => {
@@ -1251,5 +1294,27 @@ describe("parking editor forms", () => {
     const after = formWith(el, "car_color_mode").schema;
     expect(after).not.toBe(before);
     expect(JSON.stringify(after)).toContain(encodeURIComponent("#ff8800"));
+  });
+});
+
+describe("a new card", () => {
+  const stub = (tag: string, unused: string[]) => {
+    const h = { ...hass(), entities: { "sensor.home": { platform: "ladestellen_austria" } } };
+    const card = customElements.get(tag) as unknown as {
+      getStubConfig(h: unknown, unused: string[]): Record<string, unknown>;
+    };
+    return card.getStubConfig(h, unused);
+  };
+
+  it("starts with the integration's sensor, also when another card shows it", () => {
+    expect(stub("ladestellen-austria-card", ["sensor.home"])).toEqual({ entity: "sensor.home" });
+    expect(stub("ladestellen-austria-card", [])).toEqual({ entity: "sensor.home" });
+  });
+
+  it("follows the nearest station on the parking card, so it shows a lot at once", () => {
+    expect(stub("ladestellen-austria-parking-card", [])).toEqual({
+      entity: "sensor.home",
+      auto_nearest: true,
+    });
   });
 });

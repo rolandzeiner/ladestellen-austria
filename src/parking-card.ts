@@ -40,6 +40,7 @@ import { CARD_VERSION, DOMAIN } from "./const";
 import { versionBanner } from "./version-banner";
 import { parkingLotStyles } from "./styles";
 import {
+  STATION_TIME_ZONE,
   hasPointFilters,
   mapsDeeplink,
   pickParkingStation,
@@ -64,6 +65,10 @@ import {
 
 import "./parking-editor";
 
+// A new card follows the nearest station. Without that it would ask for a
+// station first, and the card picker's preview would show only the question.
+const NEW_CARD = { auto_nearest: true };
+
 window.customCards = window.customCards ?? [];
 window.customCards.push({
   type: "ladestellen-austria-parking-card",
@@ -71,7 +76,7 @@ window.customCards.push({
   description: "Single station, points rendered as parking slots viewed from above.",
   preview: true,
   documentationURL: "https://github.com/rolandzeiner/ladestellen-austria",
-  getEntitySuggestion: entitySuggestionFor("custom:ladestellen-austria-parking-card"),
+  getEntitySuggestion: entitySuggestionFor("custom:ladestellen-austria-parking-card", NEW_CARD),
 });
 
 @customElement("ladestellen-austria-parking-card")
@@ -80,8 +85,8 @@ export class LadestellenAustriaParkingCard extends LitElement {
     return document.createElement("ladestellen-austria-parking-card-editor");
   }
 
-  public static getStubConfig(_hass: HomeAssistant, entities: string[]): Record<string, unknown> {
-    return { entity: findStubEntity(entities), station_id: "" };
+  public static getStubConfig(hass: HomeAssistant, unused: string[]): Record<string, unknown> {
+    return { entity: findStubEntity(hass, unused), ...NEW_CARD };
   }
 
   @property({ attribute: false }) public hass!: HomeAssistant;
@@ -172,12 +177,7 @@ export class LadestellenAustriaParkingCard extends LitElement {
 
   /** The station to show: the picked one, or the nearest fitting (usable) one; see pickParkingStation. */
   private _pick(stations: Station[]): ParkingPick {
-    return pickParkingStation(
-      stations,
-      this.config,
-      new Date(),
-      this.hass?.config?.time_zone ?? "Europe/Vienna",
-    );
+    return pickParkingStation(stations, this.config, new Date(), STATION_TIME_ZONE);
   }
 
   private get _fixedHeight(): boolean {
