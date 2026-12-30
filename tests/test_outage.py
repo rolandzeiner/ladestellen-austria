@@ -354,9 +354,8 @@ async def test_entries_in_setup_retry_raise_and_clear_the_issue(
 ) -> None:
     """An upstream outage, end to end through real config-entry setups.
 
-    The shape of the 2026-10-21 Wiener Linien incident: /search answers 503
-    for as long as it lasts, so every entry sits in setup retry and no
-    coordinator timer runs. The setup attempts themselves have to feed the
+    /search answers 503 for as long as it lasts, so every entry sits in
+    setup retry and no coordinator timer runs. The setup attempts themselves have to feed the
     clock, or the issue never appears in exactly the case it was built for.
     Pinned here because nobody can stage a real E-Control outage to check.
     """

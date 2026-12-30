@@ -1,8 +1,5 @@
-// Local mirror of the HA / Lovelace types this card actually uses.
-// Replaces the `custom-card-helpers` dependency — the package is
-// effectively unmaintained and bundled HA-internal types drift faster
-// than its release cadence. We only depend on a handful of fields, so
-// pinning a local shape is cheaper than a transitive npm dep.
+// Local mirror of the HA / Lovelace types this card uses; only a handful
+// of fields are needed.
 
 /** Single entity in `hass.states`. The attributes bag is open-ended —
  *  the integration's coordinator emits the keys this card reads. */
@@ -117,7 +114,7 @@ export interface LadestellenAustriaCardConfig extends LovelaceCardConfig {
   // count toward max_stations. A pinned ID that's not in the /search
   // response is rendered as an orphan placeholder; the editor removes it.
   pinned_station_ids?: string[];
-  // Hide the card header (icon-tile + title + filter chip cluster).
+  // Hide the card header (icon tile, title, city).
   // Defaults to false (header shown).
   hide_header?: boolean;
 }
@@ -162,17 +159,17 @@ export interface ParkingLotCardConfig extends LovelaceCardConfig {
   // Hex colour used when car_color_mode === "fixed". Plain "#rrggbb".
   car_color_fixed?: string;
   // Surface treatment of the parking lot.
-  //   "default"  — flat theme-tinted grey (rollback look)
+  //   "default"  — flat theme-tinted grey
   //   "textured" — fixed dark asphalt + CSS-only radial-gradient speckle
   asphalt_style?: "default" | "textured";
   // Painted lane-line width preset.
   //   "thin"   — 2px (subtle)
-  //   "medium" — 3px (default, matches the rollback look)
+  //   "medium" — 3px (default)
   //   "wide"   — 5px (more realistic / visible)
   paint_width?: "thin" | "medium" | "wide";
   // Colour of slot info elements (overlay icon, AC/DC badge, kW number,
   // connector, status word).
-  //   "default" — semantic theme colours (rollback look)
+  //   "default" — semantic theme colours
   //   "white"   — flat white, reads as "painted on the asphalt"
   icon_paint_mode?: "default" | "white";
   // Hide the parking-card header (icon-tile + station title + free

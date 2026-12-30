@@ -192,7 +192,7 @@ async def test_consecutive_failures_apply_exponential_backoff(
     First failure stays at the user-configured cadence; from the second
     onwards interval doubles and is capped at BACKOFF_CAP_SECONDS. A
     success resets back to normal. Without this gate, an extended
-    /search outage would burn 60 retries/h at the 10-min default.
+    /search outage would burn 6 retries/h at the 10-min default.
     """
     from custom_components.ladestellen_austria.const import BACKOFF_CAP_SECONDS
 

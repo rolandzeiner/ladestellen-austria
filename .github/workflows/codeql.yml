@@ -8,14 +8,9 @@ name: CodeQL
 # hasn't been touched since the last scan.
 #
 # workflow_dispatch exists to re-run a scan that GitHub's own
-# infrastructure killed. During the 2026-08-06 Actions outage the
-# CodeQL jobs were cancelled before they got a runner, and with only
-# push/PR/weekly triggers the sole recovery options were an empty
-# commit or a four-day wait for the Tuesday cron.
-#
-# NOTE: GitHub reads dispatchability from the DEFAULT branch, not the
-# ref you target. This trigger does nothing until it lands on main —
-# `gh workflow run CodeQL --ref dev` returns HTTP 422 until then.
+# infrastructure killed. GitHub reads dispatchability from the DEFAULT
+# branch, not the ref you target: remove this trigger on main and it is
+# gone for every ref.
 
 on:
   push:

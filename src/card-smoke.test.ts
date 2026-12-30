@@ -11,14 +11,11 @@
  *    legacy decorators from it. If that ever regresses, plain class
  *    fields overwrite Lit's generated accessors, reactivity dies
  *    silently, and the build still succeeds. Reading `elementProperties`
- *    back off each constructor is what catches it — see §21 of the
- *    portfolio workflow, which calls this out as the check that a green
- *    build will not give you.
+ *    back off each constructor is what catches it.
  *
- * 2. **Render-path coverage.** Until this suite existed the two card
- *    entrypoints were not merely uncovered, they were never imported by
- *    any test — so v8 computed its percentage over a denominator that
- *    excluded the two largest files in the tree.
+ * 2. **Render-path coverage.** v8 leaves a file no test imports out of its
+ *    percentage; this suite imports both card entrypoints, the two largest
+ *    files in the tree.
  *
  * `ha-card`, `ha-icon` and friends are HA-provided elements that do not
  * exist here. happy-dom treats them as unknown elements and renders them
@@ -821,8 +818,7 @@ describe("ladestellen-austria-parking-card", () => {
   });
 
   it("renders every status bucket without throwing", async () => {
-    // _renderSlot branches on each RefillPointStatus. Exercising all of
-    // them in one mount is what takes this function off the critical list.
+    // One mount whose points cover every bucket of slotVariant().
     const el = await mountParking();
     const html = el.shadowRoot?.innerHTML ?? "";
     expect(html).toContain("mdi:wrench"); // OUT_OF_ORDER / FAULTED
@@ -1275,8 +1271,7 @@ describe("parking editor forms", () => {
 
     expect(seen).toEqual([next]);
     // The fixed-colour picker renders from the editor's own copy of the
-    // config; the dashboard does not push a config-changed it received from
-    // the editor back via setConfig.
+    // config.
     expect(el.shadowRoot!.querySelector('input[type="color"]')).not.toBeNull();
   });
 

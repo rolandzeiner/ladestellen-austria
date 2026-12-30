@@ -1,10 +1,5 @@
-// Lifecycle helpers shared by both cards and both editors.
-//
-// Each carries a guard whose reason is not obvious from the code (the
-// isConnected check, the `!prev` early return, the
-// set-the-flag-before-awaiting ordering), so they live once, here: a
-// guard copied per class is a guard that gets fixed in one place and
-// left wrong in the others.
+// Lifecycle helpers shared by both cards and both editors, kept once so a
+// fix to a guard such as the `!prev` early return reaches all of them.
 
 import type { PropertyValues } from "lit";
 

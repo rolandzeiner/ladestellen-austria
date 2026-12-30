@@ -1,6 +1,4 @@
 # Config home for ruff, mypy, and coverage. Pytest config stays in pytest.ini.
-# Pre-commit and CI may still pass equivalent CLI flags — they are now
-# redundant with this file but harmless. Trim them as confidence grows.
 
 [tool.ruff]
 # MUST track the OLDEST Python we support, not the one CI runs. `hacs.json`
@@ -9,7 +7,6 @@
 # users cannot parse, and then leaves it unflagged: that is how
 # wiener-linien-austria v1.7.1 shipped PEP 758 unparenthesized `except A, B:`
 # and failed to import below Python 3.14 (rolandzeiner/wiener-linien-austria#91).
-# This repo carried the same rewrite, caught before it reached a release.
 # Raise this only together with the `homeassistant` floor in `hacs.json`.
 target-version = "py313"
 line-length = 88

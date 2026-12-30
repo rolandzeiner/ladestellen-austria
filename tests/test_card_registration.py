@@ -35,10 +35,9 @@ def _make_lovelace(
 ) -> SimpleNamespace:
     """Build a fake Lovelace data object with async resource methods.
 
-    The registrar's ``_is_storage_mode`` reads ``mode`` first (the real
-    HA core field), falling back to ``resource_mode``. Tests pass
-    ``resource_mode`` for backwards-compat — the helper mirrors that
-    onto ``mode`` so both paths exercise the same branch. The mutation
+    The registrar's ``_is_storage_mode`` reads ``resource_mode`` first
+    (HA 2026.2 and later), falling back to the older ``mode``. The helper
+    mirrors the one onto the other unless a test sets both. The mutation
     methods are AsyncMocks regardless of mode so yaml-mode tests can
     still ``assert_not_awaited`` on them.
     """

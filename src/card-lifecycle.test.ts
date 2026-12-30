@@ -1,9 +1,8 @@
 // Unit tests for the lifecycle helpers shared by both cards and both
 // editors.
 //
-// These bodies were duplicated across four files before this module
-// existed. Each one carries a guard whose reason is not obvious from
-// reading it, and those guards are what this suite pins down:
+// Each one carries a guard whose reason is not obvious from reading it,
+// and those guards are what this suite pins down:
 //
 //  - shouldUpdateForEntityState returns TRUE on a missing previous hass
 //    (conservative: render rather than risk a stale card)

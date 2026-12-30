@@ -99,10 +99,9 @@ def _translate_error(err: EControlError) -> UpdateFailed | ConfigEntryAuthFailed
     """Translate an API error into the exception the rest of HA sees.
 
     The translation keys and placeholders are what `outage.classify` and the
-    `exceptions` block in strings.json key on, so they stay as they were when
-    the HTTP code lived here. Auth failures drive HA's reauth flow; the
-    status → outcome mapping is `classify_probe_status`, shared with the
-    config-flow probe.
+    `exceptions` block in strings.json key on. Auth failures drive HA's
+    reauth flow; the status → outcome mapping is `classify_probe_status`,
+    shared with the config-flow probe.
     """
     key: str
     placeholders: dict[str, str]
@@ -147,9 +146,8 @@ class _StationMeta:
 
     Indexed via `_index_points` for cheap status-transition diffing —
     the bus event payload needs the station's label + distance, but
-    those don't belong inside the API-shaped point dict (mutating it
-    with `_station_*` scratch keys was the previous shape). Pairing
-    keeps the API payload pristine.
+    those don't belong inside the API-shaped point dict. Pairing keeps
+    the API payload pristine.
     """
 
     label: str | None
@@ -179,9 +177,9 @@ def _evse_sort_key(point: dict[str, Any]) -> tuple[int, int, str]:
 
 # Entries whose outage is already in the log. It lives in hass.data, not on
 # the coordinator: a setup retry builds a fresh coordinator whose
-# `last_update_success` starts out True, so a flag on the instance let every
-# retry of an outage that began before setup warn again, and HA keeps
-# retrying every 10 minutes for as long as the outage lasts (2026-11-11).
+# `last_update_success` starts out True, so a flag on the instance would let
+# every retry of an outage that began before setup warn again, and HA keeps
+# retrying every 10 minutes for as long as the outage lasts.
 UNAVAILABLE_LOGGED: HassKey[set[str]] = HassKey(f"{DOMAIN}_unavailable_logged")
 
 
@@ -200,9 +198,9 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Initialise the coordinator.
 
-        Credentials + location live in `entry.data` (written once by the
-        config flow). Only `scan_interval` is editable through the
-        options flow, so it's the one field we read with the
+        Credentials + location live in `entry.data` (written by the config,
+        reauth and reconfigure flows). Only `scan_interval` is editable
+        through the options flow, so it's the one field we read with the
         `options → data → DEFAULT` precedence.
         """
         self._entry = entry
@@ -259,9 +257,9 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry=entry,
             name=DOMAIN,
             update_interval=interval,
-            # Absorb request storms (options-flow save, manual reload,
-            # dashboard edit-mode flip) so the /search endpoint isn't hit
-            # multiple times in quick succession during routine UI activity.
+            # Batches `async_request_refresh` calls, e.g. an
+            # homeassistant.update_entity on several of this entry's
+            # entities, into one /search.
             request_refresh_debouncer=Debouncer(
                 hass,
                 _LOGGER,
@@ -310,7 +308,7 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._unsubscribe_tracker = None
 
     # ------------------------------------------------------------------
-    # Dynamic tracker mode — tankstellen-austria pattern port
+    # Dynamic tracker mode
     # ------------------------------------------------------------------
 
     @callback
@@ -321,9 +319,8 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         lat, lng = self._get_entity_coords(new_state)
         if not self._should_update(lat, lng):
             return
-        # Stamp the domain-wide timestamp before scheduling, so concurrent
-        # entries that see the same tracker event back off on the next
-        # tick instead of piling on.
+        # Stamp the domain-wide timestamp before scheduling, so other entries
+        # handling the same tracker event back off instead of piling on.
         self.hass.data.setdefault(DOMAIN, {})[DOMAIN_LAST_API_CALL_KEY] = (
             dt_util.utcnow()
         )
@@ -371,8 +368,8 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # integration may not have been set up yet, so "no coordinates" is
         # indistinguishable from "not loaded yet" and is almost always the
         # latter — `async_config_entry_first_refresh()` routinely wins that
-        # race by a few seconds and used to raise a Repairs issue the user
-        # could do nothing about. The state-change listener picks the tracker
+        # race by a few seconds and would raise a Repairs issue the user
+        # can do nothing about. The state-change listener picks the tracker
         # up the moment it appears, so a genuinely missing tracker is still
         # flagged on the next update.
         if self._dynamic_entity and self.hass.state is CoreState.running:
@@ -594,8 +591,7 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # `_dev_fixture.py` next to this file to prepend a synthetic
         # station that exercises every RefillPointStatusEnum value.
         # Production never sets the env var; tests don't set it either,
-        # so snapshot diffs stay clean. ImportError is the production
-        # path and is silent.
+        # so snapshot diffs stay clean. A missing file is ignored.
         if os.environ.get("LADESTELLEN_AUSTRIA_DEV_FIXTURE") == "1":
             with contextlib.suppress(ImportError):
                 # _dev_fixture.py is gitignored — present in dev,
@@ -633,13 +629,10 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._note_success()
 
         if self._dynamic_entity:
-            # Only now does this position become the reference the distance
-            # guard measures against. Recording it before the fetch pinned the
-            # guard to a position we never received data for: with the car
-            # parked afterwards, `_should_update` saw "hasn't moved 1500 m"
-            # and suppressed every retry until the 6 h safety interval came
-            # round. Leaving it None after a failure makes the guard skip the
-            # distance check entirely, so the cooldown alone paces retries.
+            # Only a position we have data for becomes the distance guard's
+            # reference. Recorded before the fetch, a failed one would make a
+            # parked car look unmoved to `_should_update` and block every retry
+            # until the 6 h safety interval.
             self._last_fetch_lat = lat
             self._last_fetch_lng = lng
 
@@ -707,10 +700,9 @@ class LadestellenAustriaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Index every point by (stationId, evseId) for fast diffing.
 
         Returns the API-shaped point dict alongside a `_StationMeta`
-        carrying the station's label + distance — the diff loop needs
-        both, but mutating the point dict with scratch keys was a code
-        smell. Skips points with no evseId — without a stable identity
-        we can't diff them across refreshes.
+        carrying the station's label + distance, since the diff loop needs
+        both. Skips points with no evseId — without a stable identity we
+        can't diff them across refreshes.
         """
         index: dict[tuple[str, str], tuple[dict[str, Any], _StationMeta]] = {}
         for station in stations:

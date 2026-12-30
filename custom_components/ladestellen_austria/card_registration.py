@@ -24,7 +24,7 @@ from homeassistant.util.hass_dict import HassKey
 from .const import CARD_VERSION
 
 # Typed access to LovelaceData via the public HassKey HA exposes since
-# 2024.x. The string fallback covers HA versions that pre-date the key.
+# 2025.2. The string fallback covers HA versions that pre-date the key.
 try:
     # Compound ignore covers both:
     #   - attr-defined: HA versions before LOVELACE_DATA shipped
@@ -75,7 +75,7 @@ class JSModuleRegistration:
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the registrar."""
         self.hass = hass
-        # Prefer the typed HassKey introduced in HA 2024.x. The bare
+        # Prefer the typed HassKey introduced in HA 2025.2. The bare
         # string lookup is the older pattern — kept as the
         # ImportError-fallback path so older HA installs (which may
         # not export LOVELACE_DATA yet) still resolve correctly.
@@ -173,12 +173,9 @@ class JSModuleRegistration:
                                 {"res_type": "module", "url": versioned_url},
                             )
                         except Exception as update_err:  # noqa: BLE001
-                            # Broad catch is deliberate. async_update_item
-                            # can fail with HomeAssistantError, KeyError
-                            # (row evicted between async_items() and the
-                            # update call), or another concrete class that
-                            # has shifted across HA core versions. The
-                            # recovery is the same regardless: drop and
+                            # Broad catch is deliberate: whichever class
+                            # async_update_item fails with on this HA
+                            # version, the recovery is the same, drop and
                             # recreate. Same observable state for the
                             # dashboard, fresh resource id (which the
                             # dashboard never holds externally).

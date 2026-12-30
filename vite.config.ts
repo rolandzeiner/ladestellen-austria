@@ -97,7 +97,7 @@ export default defineConfig(({ command, mode }) => {
         "typescript/no-unnecessary-type-assertion": "error",
         "eslint/no-shadow": "error",
         "unicorn/no-array-sort": "error",
-        // Test hygiene, from the vitest plugin enabled below: a committed
+        // Test hygiene, from the vitest plugin enabled above: a committed
         // .only or .skip quietly drops tests, a test without an assertion
         // passes whatever the code does, and a duplicate title makes a
         // failure ambiguous to read.

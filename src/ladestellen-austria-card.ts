@@ -121,9 +121,8 @@ export class LadestellenAustriaCard extends LitElement {
     if (!config || typeof config !== "object") {
       throw new Error(localize("common.invalid_configuration"));
     }
-    // Shape validation — raise a real HA error card with a localized
-    // message when YAML users forget required fields, instead of a
-    // silent empty-state.
+    // Reject a non-string entity with a localized HA error card; a missing
+    // one renders the pick-a-sensor prompt.
     if (config.entity !== undefined && typeof config.entity !== "string") {
       throw new Error(localize("common.invalid_entity"));
     }
@@ -147,9 +146,7 @@ export class LadestellenAustriaCard extends LitElement {
   }
 
   protected override shouldUpdate(changedProps: PropertyValues): boolean {
-    // Lit calls shouldUpdate before the first render only after a
-    // property change; HA's Lovelace pipeline always invokes setConfig
-    // synchronously before mounting, so this.config is non-null here.
+    // HA calls setConfig before mounting, so this.config is non-null here.
     // Lit reflects attributes inside update(), so returning false here in
     // the cycle that changes layout leaves the attribute stale and the
     // grid-cell selectors in styles.ts never match.
@@ -400,8 +397,8 @@ export class LadestellenAustriaCard extends LitElement {
     // Both sort modes get a free > busy tier between the primary sort
     // value and distance. With DATEX II live data this is meaningful —
     // inside a tied primary bucket, actionable stations beat fully-busy
-    // ones. Without live data every station reads AVAILABLE so the tier
-    // silently no-ops.
+    // ones. Without live data no station counts as free, so the tier has
+    // no effect.
     //
     // sort_by_power=true: kW desc → free > busy → distance asc
     // sort_by_power=false: distance asc → free > busy → (stable)
@@ -589,8 +586,8 @@ export class LadestellenAustriaCard extends LitElement {
     const maxKw = stationMaxKw(station);
     const connectorTokens = Array.from(stationConnectorTokens(station));
     // Cap inline connector chips at 3, roll the rest into a "+N" chip so
-    // wide rows stay scannable. The full list still appears in the
-    // expanded detail via the original points[] data.
+    // wide rows stay scannable. The expanded detail shows the connector
+    // per charging point.
     const visibleConnectors = connectorTokens.slice(0, 3);
     const extraConnectors = connectorTokens.length - visibleConnectors.length;
     const priceText = this._priceText(points);
@@ -875,9 +872,9 @@ export class LadestellenAustriaCard extends LitElement {
       : nothing;
     // Special-state slots swap their kW + connector for a status icon —
     // the electrical spec isn't actionable when the point is out of order,
-    // out of stock, planned, removed, or unknown. Optional bgTint
-    // upgrades the slot's tint (info / error) for PLANNED / REMOVED even
-    // though they share the "warn" bucket.
+    // out of stock, planned, removed, or unknown. Optional bgTint gives
+    // PLANNED / REMOVED a tint (info / error) that their "empty" bucket
+    // doesn't have.
     if (overlay) {
       const slotClass = overlay.bgTint ? `rack-slot slot-tint-${overlay.bgTint}` : "rack-slot";
       return html`
@@ -942,10 +939,8 @@ export class LadestellenAustriaCard extends LitElement {
         `${formatCent(blockCent)} ${localize("card.blocking_fee_label").replaceAll("{from}", String(blockFrom))}`,
       );
     }
-    // `\n` collapses to a single space in HTML `title=` attributes, which
-    // produced run-on tooltips. Use a visible separator so the hover
-    // string reads cleanly across browsers; assistive tech goes through
-    // _pointAriaLabel which is composed independently.
+    // A visible separator, so the tooltip reads the same in every browser;
+    // assistive tech goes through _pointAriaLabel, composed independently.
     return lines.join(" · ");
   }
 
