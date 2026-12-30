@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.const import DOMAIN
 from custom_components.ladestellen_austria.sensor import NearestStationSensor

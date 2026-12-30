@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.ladestellen_austria.const import (
@@ -17,9 +17,6 @@ from custom_components.ladestellen_austria.const import (
     CONF_DOMAIN,
     DOMAIN,
 )
-
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 
 EXAMPLE_STATIONS = [
     {
@@ -114,7 +111,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def mock_aiohttp_session() -> Generator[None]:
     """Mock the aiohttp session to prevent pycares DNS background thread.
 
-    pytest-homeassistant-custom-component's verify_cleanup fixture asserts no
+    pytest-homeassistant's verify_cleanup fixture asserts no
     stray threads remain at teardown; the DNS-resolver thread violates that.
     """
     with patch(
