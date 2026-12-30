@@ -10,16 +10,16 @@ whichever attribute is set; ``_is_storage_mode`` carries the details.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from homeassistant.components.http import (  # type: ignore[attr-defined,unused-ignore]
     StaticPathConfig,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.event import async_call_later
+from homeassistant.util.hass_dict import HassKey
 
 from .const import CARD_VERSION
 
@@ -52,13 +52,9 @@ _LOGGER = logging.getLogger(__name__)
 
 URL_BASE = "/ladestellen_austria"
 
-# Cap on _async_wait_for_lovelace_resources retry ticks. Each tick is 5s,
-# so 60 ticks = 5 min. Reaching the cap means Lovelace's resource loader
-# never flipped `loaded` — broken storage, YAML-mode race during reload,
-# or future Lovelace internals change. Cheaper to surface the bad state
-# with one warning than poll forever.
-_LOVELACE_LOAD_RETRY_MAX = 60
-_LOVELACE_LOAD_RETRY_INTERVAL_S = 5
+# One lock for every integration that carries this module, so the key is the
+# same in all of them. See _async_load_resources.
+_RESOURCES_LOCK: HassKey[asyncio.Lock] = HassKey("rz_lovelace_resources_lock")
 
 JSMODULES: list[dict[str, str]] = [
     {
@@ -87,25 +83,20 @@ class JSModuleRegistration:
             self.lovelace = self.hass.data.get(LOVELACE_DATA)
         else:
             self.lovelace = self.hass.data.get("lovelace")
-        # Pending async_call_later handle for the resource-loaded retry
-        # loop. Captured so async_unregister can cancel it (otherwise
-        # HA's verify_cleanup fixture and prod tear-down both leak the
-        # scheduled callback). Reset before each schedule call so we
-        # never lose a previous handle to the GC.
-        self._retry_unsub: Callable[[], None] | None = None
 
     async def async_register(self) -> None:
         """Register frontend resources."""
         # `http` is a soft dependency via manifest `after_dependencies`, so
-        # it may not be loaded in the pytest env (pytest-homeassistant-custom-
-        # component does not bootstrap `http` automatically). Skip instead of
-        # crashing when absent — production installs always have it loaded.
+        # it may not be loaded in the pytest env (pytest-homeassistant does
+        # not bootstrap `http` automatically). Skip instead of crashing when
+        # absent — production installs always have it loaded.
         if getattr(self.hass, "http", None) is None:
             _LOGGER.debug("http component not available; skipping card registration")
             return
         await self._async_register_path()
         if self.lovelace is not None and self._is_storage_mode():
-            await self._async_wait_for_lovelace_resources()
+            await self._async_load_resources()
+            await self._async_register_modules()
 
     def _is_storage_mode(self) -> bool:
         """Read the LovelaceData storage-vs-yaml field.
@@ -138,51 +129,18 @@ class JSModuleRegistration:
         except RuntimeError:
             _LOGGER.debug("Path already registered: %s", URL_BASE)
 
-    async def _async_wait_for_lovelace_resources(self) -> None:
-        """Wait for Lovelace resources to load, then register modules."""
-        # Guarded by async_register(); narrow the Optional for mypy --strict.
+    async def _async_load_resources(self) -> None:
+        """Have Lovelace read its stored resource list.
+
+        HA reads it only when a client first asks for it. Waiting for that
+        gave the first page opened after an update the old ``?v=`` URL, and
+        with it the old card. HA doesn't guard the read against a second one
+        at the same time: the later one puts the stored list back over
+        whatever the first caller has changed since, hence the lock.
+        """
         assert self.lovelace is not None
-        attempts = 0
-
-        async def _check_loaded(_now: Any) -> None:
-            nonlocal attempts
-            # The just-fired callback is no longer cancellable — drop
-            # the stale handle so async_unregister doesn't hold a
-            # pointer to a scheduler slot that has already drained.
-            self._retry_unsub = None
-            assert self.lovelace is not None
-            if self.lovelace.resources.loaded:
-                await self._async_register_modules()
-                return
-            attempts += 1
-            if attempts >= _LOVELACE_LOAD_RETRY_MAX:
-                _LOGGER.warning(
-                    "Lovelace resources never reported `loaded` after %d × %ds "
-                    "(broken storage, YAML-mode race, or Lovelace internals "
-                    "change?). Giving up — users on storage mode will need to "
-                    "reload the integration once Lovelace is back online.",
-                    _LOVELACE_LOAD_RETRY_MAX,
-                    _LOVELACE_LOAD_RETRY_INTERVAL_S,
-                )
-                return
-            _LOGGER.debug(
-                "Lovelace resources not loaded, retrying in %ds (%d/%d)",
-                _LOVELACE_LOAD_RETRY_INTERVAL_S,
-                attempts,
-                _LOVELACE_LOAD_RETRY_MAX,
-            )
-            # Capture the cancel handle so async_unregister can stop
-            # the scheduled retry. Cancel any previous handle defensively
-            # — _check_loaded should have nulled it on entry, but a
-            # caller racing async_register / async_unregister can
-            # otherwise leave a leaked slot behind.
-            if self._retry_unsub is not None:
-                self._retry_unsub()
-            self._retry_unsub = async_call_later(
-                self.hass, _LOVELACE_LOAD_RETRY_INTERVAL_S, _check_loaded
-            )
-
-        await _check_loaded(0)
+        async with self.hass.data.setdefault(_RESOURCES_LOCK, asyncio.Lock()):
+            await self.lovelace.resources.async_get_info()
 
     async def _async_register_modules(self) -> None:
         """Register or update JavaScript modules."""
@@ -254,13 +212,6 @@ class JSModuleRegistration:
 
     async def async_unregister(self) -> None:
         """Remove Lovelace resources owned by this integration."""
-        # Cancel any pending retry tick before tearing down — otherwise
-        # the next _check_loaded fires against a registrar whose hass
-        # bus is already shutting down and HA's verify_cleanup leaks
-        # the scheduler slot.
-        if self._retry_unsub is not None:
-            self._retry_unsub()
-            self._retry_unsub = None
         if self.lovelace is None or not self._is_storage_mode():
             return
         resources = cast("ResourceStorageCollection", self.lovelace.resources)
