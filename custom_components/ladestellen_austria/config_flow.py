@@ -10,7 +10,6 @@ from urllib.parse import urlparse
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
-    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -288,6 +287,25 @@ async def _test_api_connection(
     return None
 
 
+@callback
+def _save_and_reload(hass: HomeAssistant, entry: ConfigEntry, **changes: Any) -> None:
+    """Write the entry and have it reloaded exactly once.
+
+    The update listener from __init__.py reloads after a write, so a reload
+    from here next to it would be a second one. It stays quiet in two cases,
+    and the flow would then say "successful" while the entry stays dead:
+
+    - The setup had failed: the listener exists only after a successful one.
+      Look for it before the write, whose reload removes it.
+    - Nothing changed. Home Assistant stops polling once E-Control refuses
+      the key, so confirming the stored key has to start it again.
+    """
+    has_listener = bool(entry.update_listeners)
+    changed = hass.config_entries.async_update_entry(entry, **changes)
+    if not (has_listener and changed):
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
 class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Ladestellen Austria."""
 
@@ -359,17 +377,11 @@ class LadestellenAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _save_and_abort(self, entry: ConfigEntry, **changes: Any) -> ConfigFlowResult:
-        """Write the entry and end the flow; the entry is reloaded exactly once.
-
-        A loaded entry has the update listener from __init__.py, which reloads
-        on this write; a reloading abort next to it would reload twice. An
-        entry whose setup failed has no listener, so the flow reloads it here:
-        otherwise it says "successful" and the entry stays dead until the next
-        restart.
-        """
-        if entry.state is ConfigEntryState.LOADED:
-            return self.async_update_and_abort(entry, **changes)
-        return self.async_update_reload_and_abort(entry, **changes)
+        """Write the entry, have it reloaded once, and end the flow."""
+        _save_and_reload(self.hass, entry, **changes)
+        # Nothing is left to write here; this picks the abort reason that
+        # belongs to the flow's source.
+        return self.async_update_and_abort(entry)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -504,13 +516,13 @@ class LadestellenAustriaOptionsFlow(OptionsFlow):
         """Edit settings without a connection probe."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_SCAN_INTERVAL: int(
-                        user_input.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
-                    ),
-                }
-            )
+            options = {
+                CONF_SCAN_INTERVAL: int(
+                    user_input.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                ),
+            }
+            _save_and_reload(self.hass, self.config_entry, options=options)
+            return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

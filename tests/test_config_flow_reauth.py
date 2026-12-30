@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ladestellen_austria.const import (
@@ -168,6 +169,39 @@ async def test_a_new_key_reloads_once(
     assert reload.call_count == 1
     assert entry.state is ConfigEntryState.LOADED
     assert entry.data[CONF_API_KEY] == "fresh-key"
+
+
+async def test_confirming_the_stored_key_brings_the_entry_back(
+    hass: HomeAssistant, mock_fetch: AsyncMock
+) -> None:
+    """The form is prefilled, so confirming it unchanged has to work too.
+
+    Home Assistant stops polling for good once E-Control refuses the key.
+    When E-Control accepts the same key again, nothing in the entry changes,
+    so the update listener stays quiet and only the flow can reload.
+    """
+    entry = _entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_fetch.side_effect = ConfigEntryAuthFailed
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert entry.runtime_data.last_update_success is False
+    (flow,) = hass.config_entries.flow.async_progress()
+
+    mock_fetch.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"],
+        {
+            CONF_API_KEY: entry.data[CONF_API_KEY],
+            CONF_DOMAIN: entry.data[CONF_DOMAIN],
+        },
+    )
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.last_update_success is True
 
 
 async def test_reauth_moves_the_unique_id_with_the_domain(
