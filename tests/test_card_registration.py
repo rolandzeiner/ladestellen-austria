@@ -29,6 +29,8 @@ from custom_components.ladestellen_austria.card_registration import (
 )
 from custom_components.ladestellen_austria.const import CARD_VERSION, DOMAIN
 
+from .conftest import make_entry
+
 
 def _make_lovelace(
     *,
@@ -423,3 +425,26 @@ async def test_the_bundle_is_served_while_ha_is_starting(
     response = await client.get(f"{URL_BASE}/{JSMODULES[0]['filename']}")
 
     assert response.status == HTTPStatus.OK
+
+
+async def test_an_entry_added_after_the_last_one_brings_the_card_back(
+    hass: HomeAssistant, hass_storage: dict[str, Any], mock_fetch: AsyncMock
+) -> None:
+    """Without a restart: `async_setup` doesn't run a second time."""
+    assert await async_setup_component(hass, "http", {})
+    resources = _stored_lovelace(hass, hass_storage)
+    _stub_static(hass)
+    first = make_entry(hass)
+    assert await hass.config_entries.async_setup(first.entry_id)
+    await hass.async_block_till_done()
+    registered = [item["url"] for item in resources.async_items()]
+    assert registered
+
+    await hass.config_entries.async_remove(first.entry_id)
+    await hass.async_block_till_done()
+    assert resources.async_items() == []
+
+    second = make_entry(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+    assert [item["url"] for item in resources.async_items()] == registered

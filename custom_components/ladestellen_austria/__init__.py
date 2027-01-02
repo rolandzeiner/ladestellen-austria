@@ -17,6 +17,7 @@ from homeassistant.core import CoreState, Event, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util.hass_dict import HassKey
 
 from .card_registration import JSModuleRegistration
 from .const import CARD_VERSION, DOMAIN, INTEGRATION_VERSION
@@ -24,6 +25,9 @@ from .coordinator import LadestellenAustriaConfigEntry, LadestellenAustriaCoordi
 from .outage import async_clear_outage
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# Set once the last entry has taken the card's dashboard resource with it.
+_CARD_WITHDRAWN: HassKey[bool] = HassKey(f"{DOMAIN}_card_withdrawn")
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -79,6 +83,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: LadestellenAustriaConfigEntry
 ) -> bool:
     """Set up Ladestellen Austria from a config entry."""
+    if hass.data.pop(_CARD_WITHDRAWN, False):
+        # async_setup, which registers the card, runs once per HA start.
+        await JSModuleRegistration(hass).async_register()
+
     _LOGGER.info("Ladestellen Austria %s setup", INTEGRATION_VERSION)
     coordinator = LadestellenAustriaCoordinator(hass, entry)
     # Registered before the first refresh, not after it. That refresh runs
@@ -163,3 +171,4 @@ async def async_remove_entry(
     async_clear_outage(hass)
     registration = JSModuleRegistration(hass)
     await registration.async_unregister()
+    hass.data[_CARD_WITHDRAWN] = True
