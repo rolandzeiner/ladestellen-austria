@@ -57,10 +57,12 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_register_command(hass, _websocket_card_version)
 
     # Register the Lovelace card once at component setup — never per-entry.
-    # If HA is not yet running, defer until EVENT_HOMEASSISTANT_STARTED so
-    # frontend/http/lovelace are ready (they're listed in after_dependencies,
-    # which is soft ordering; card registration must not run before they load).
+    # The resource waits for EVENT_HOMEASSISTANT_STARTED while HA is starting
+    # up, so the work on the resource list doesn't hold up the start.
     registration = JSModuleRegistration(hass)
+    # Right away: HA's web server answers before the started event, and the
+    # resource of the last run already sends every dashboard to the bundle.
+    await registration.async_register_path()
 
     async def _register_card(_event: Event | None = None) -> None:
         await registration.async_register()
